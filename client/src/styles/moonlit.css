@@ -1,0 +1,273 @@
+/* ============================================================
+   lexe.me — Moonlit
+   Standalone theme. Tailwind v4.
+
+     @import "tailwindcss";
+     @import "./styles/moonlit.css";
+
+   A deep blue-black ground carrying six luminous pigments. The
+   ground is dark enough that glow, not shadow, is what creates
+   depth — which is why --bloom exists as a token rather than as
+   an effect sprinkled on by hand.
+
+   Audited: every hue clears WCAG AA at normal text size against
+   canvas, surface, raised, and its own tint fill. Ratios are in
+   the comments. Nothing here is decorative-only.
+   ============================================================ */
+
+@layer theme {
+  :root {
+    /* ---- ground ----
+       Four depths. Depth means nesting, not importance. */
+    --canvas:  #080b14;   /* the page behind everything */
+    --surface: #0e1322;   /* cards, sheets, the default plane */
+    --raised:  #161c30;   /* inputs, anything sitting on a card */
+    --sunken:  #05070d;   /* wells, inert tracks, disabled fills */
+
+    /* ---- foreground ----
+       Four steps of emphasis. Body text is never tinted with a hue. */
+    --fg:        #e8ecf7; /* headwords, headings, answers    15.7:1 on surface */
+    --fg-2:      #b3bdd4; /* definitions, running body text   9.8:1 */
+    --fg-muted:  #8592ad; /* labels, IPA, timestamps          5.9:1 */
+    --fg-faint:  #64708a; /* placeholders, unseen words       3.7:1 */
+
+    /* ---- lines ----
+       Only --control is required to clear 3:1, because it is what
+       identifies something you can tap. Card edges stay soft. */
+    --hairline:    #161d30;  /* dividers inside a card */
+    --rule:        #222b44;  /* card and panel edges */
+    --rule-strong: #38445f;  /* drag handles, gesture bar */
+    --control:     #5a6788;  /* borders of anything interactive  3.0:1 */
+
+    /* ---- the six pigments ----
+       One per deck. All six sit inside an 8-point CIE L* band
+       (72.7 to 81.2) so no single hue jumps off a full page. */
+    --h-woad:      #7cc4ff;  /*  9.9:1 on surface  ·  moonlight blue */
+    --h-verdigris: #38d1b3;  /* 11.1:1             ·  aurora teal    */
+    --h-moss:      #8dde68;  /* 11.3:1             ·  phosphor green */
+    --h-orpiment:  #eeb845;  /* 10.2:1             ·  lamplight      */
+    --h-madder:    #ff958c;  /*  8.8:1             ·  coral          */
+    --h-logwood:   #e0a5ff;  /*  9.7:1             ·  orchid         */
+
+    /* ---- derivation ratios ----
+       Soft fills and borders are mixed against the current surface
+       rather than stored, so one rule covers all six hues. */
+    --tint-soft: 14%;
+    --tint-line: 36%;
+
+    /* ---- roles ----
+       Aliases, not new colors. Three pigments do double duty,
+       which is the only reason six hues stays manageable. */
+    --accent:    var(--h-madder);     /* primary actions, sense numbers */
+    --learn:     var(--h-orpiment);   /* slipped, or merely due */
+    --know:      var(--h-verdigris);  /* held, or a correct answer */
+    --accent-fg: #0a0410;             /* text on a solid accent  9.6:1 */
+    --focus:     var(--h-woad);
+
+    /* ---- the ambient hue ----
+       Set for a subtree with `hue-woad`, `hue-madder`, and so on. A
+       card carrying a word sets it once at the top; everything
+       inside reads text-hue, tint-hue, edge-hue, lit-hue without
+       knowing which deck it landed in. This is what keeps six
+       pigments from becoming six copies of every component. */
+    --hue: var(--accent);
+
+    /* ---- bloom ----
+       1 here, 0 in every other lexe palette. Components multiply
+       their glow by it, so killing the bloom is one line and never
+       leaves a stray shadow behind. */
+    --bloom: 1;
+
+    --shadow-card:
+      0 1px 2px rgb(0 0 0 / 0.5),
+      0 0 60px -24px rgb(124 196 255 / 0.35);
+  }
+}
+
+/* ---------- Tailwind utilities ---------- */
+@theme inline {
+  --color-canvas:  var(--canvas);
+  --color-surface: var(--surface);
+  --color-raised:  var(--raised);
+  --color-sunken:  var(--sunken);
+
+  --color-fg:       var(--fg);
+  --color-fg-2:     var(--fg-2);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-faint: var(--fg-faint);
+
+  --color-hairline:    var(--hairline);
+  --color-rule:        var(--rule);
+  --color-rule-strong: var(--rule-strong);
+  --color-control:     var(--control);
+
+  --color-woad:      var(--h-woad);
+  --color-verdigris: var(--h-verdigris);
+  --color-moss:      var(--h-moss);
+  --color-orpiment:  var(--h-orpiment);
+  --color-madder:    var(--h-madder);
+  --color-logwood:   var(--h-logwood);
+
+  --color-accent:    var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-learn:     var(--learn);
+  --color-know:      var(--know);
+
+  /* the ambient hue, as a color. text-hue / bg-hue / border-hue and
+     every derived utility below fall out of this one line. */
+  --color-hue: var(--hue);
+
+  --font-display: "Newsreader Variable", ui-serif, Georgia, serif;
+  --font-ui:      "Archivo Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-data:    "IBM Plex Mono", ui-monospace, "SF Mono", monospace;
+
+  /* Material 3 Expressive uses shape to carry state, so the scale
+     is wide enough that a selected control can visibly relax open. */
+  --radius-slip:    3px;   /* progress segments */
+  --radius-control: 12px;  /* buttons, options, at rest */
+  --radius-card:    24px;  /* cards and panels */
+  --radius-open:    28px;  /* a control that has been chosen */
+  --radius-sheet:   30px;  /* bottom sheets, top corners only */
+
+  /* springy, with overshoot you can feel */
+  --ease-spring: cubic-bezier(.34, 1.4, .5, 1);
+}
+
+/* ---------- derived, per hue ----------
+   tint-woad, edge-madder, glow-verdigris, lit-logwood — and,
+   because --color-hue is in the theme, tint-hue / edge-hue /
+   glow-hue / lit-hue, which resolve to whatever the nearest
+   hue-* ancestor set. */
+@utility tint-* {
+  background-color: color-mix(in oklab, --value(--color-*) var(--tint-soft), var(--surface));
+}
+@utility edge-* {
+  border-color: color-mix(in oklab, --value(--color-*) var(--tint-line), var(--surface));
+}
+@utility glow-* {
+  box-shadow:
+    0 0 calc(28px * var(--bloom)) calc(-8px * var(--bloom))
+    color-mix(in oklab, --value(--color-*) 55%, transparent);
+}
+@utility lit-* {
+  text-shadow: 0 0 calc(20px * var(--bloom))
+    color-mix(in oklab, --value(--color-*) var(--lit-strength, 45%), transparent);
+}
+/* Half-lit. For hued text that is present but not what you are being
+   asked to look at — a mastered word on the wall, a root label. */
+@utility lit-dim {
+  --lit-strength: 22%;
+}
+
+/* the wide, low, ambient version — a card lit from inside rather
+   than an edge picked out. Used once per surface, never twice. */
+@utility bloom-* {
+  box-shadow:
+    0 0 calc(80px * var(--bloom)) calc(-34px * var(--bloom))
+    color-mix(in oklab, --value(--color-*) 55%, transparent);
+}
+
+/* set the ambient hue for a subtree: hue-woad, hue-madder, hue-accent */
+@utility hue-* {
+  --hue: --value(--color-*);
+}
+
+/* ---------- components ---------- */
+@layer components {
+  .btn {
+    @apply font-ui inline-flex items-center justify-center gap-2
+           rounded-control px-4 py-2 text-sm font-medium;
+    transition: background-color .2s, color .2s, border-color .2s,
+                border-radius .42s var(--ease-spring),
+                transform .42s var(--ease-spring);
+  }
+  .btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .btn:active { transform: scale(.96); }
+
+  .btn-primary {
+    @apply bg-accent text-accent-fg glow-accent;
+  }
+  .btn-primary:hover { background: color-mix(in oklab, var(--accent) 88%, white); }
+
+  .btn-quiet { @apply bg-surface text-fg border border-control hover:bg-sunken; }
+  .btn-ghost { @apply text-fg-muted hover:text-fg hover:bg-sunken; }
+
+  /* shape carries selection: a chosen control relaxes open and widens */
+  .btn[aria-pressed="true"] { @apply rounded-open; flex: 1.6; }
+
+  .card {
+    @apply bg-surface border border-hairline rounded-card;
+    box-shadow: var(--shadow-card);
+  }
+
+  .field {
+    @apply font-ui w-full bg-raised border border-control rounded-control
+           px-3 py-2 text-sm text-fg placeholder:text-fg-faint;
+    transition: border-color .2s;
+  }
+  .field:focus { outline: none; border-color: var(--h-logwood); }
+
+  .chip {
+    @apply font-data inline-flex items-center gap-1.5 rounded-md border
+           px-2 py-0.5 text-[10.5px] uppercase tracking-wider;
+  }
+
+  .eyebrow {
+    @apply font-data text-[10.5px] uppercase tracking-[0.16em] text-fg-muted;
+  }
+
+  /* ---------- motion ----------
+     Three jobs only. `spring` is for shape and size carrying state,
+     `press` is the tap acknowledgement, and the entrances below are
+     for content that was not on screen a moment ago. */
+  .spring {
+    transition:
+      border-radius .42s var(--ease-spring),
+      transform     .42s var(--ease-spring),
+      flex          .42s var(--ease-spring),
+      box-shadow    .34s ease,
+      background-color .28s ease,
+      border-color  .28s ease,
+      color         .28s ease;
+  }
+  .press { transition: transform .13s cubic-bezier(.34, 1.5, .5, 1); }
+  .press:active { transform: scale(.96); }
+
+  .tap:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 12px; }
+
+  /* hide the scrollbar without losing the scroll */
+  .scr { scrollbar-width: none; }
+  .scr::-webkit-scrollbar { display: none; }
+
+  .rise    { animation: lx-rise    .38s var(--ease-spring) both; }
+  .fade    { animation: lx-fade    .30s ease both; }
+  .sheetup { animation: lx-sheetup .40s cubic-bezier(.32, 1.12, .44, 1) both; }
+
+  /* M3 Expressive loading indicator: a shape that morphs while it waits */
+  .morph { animation: lx-morph 1.5s ease-in-out infinite; }
+}
+
+@keyframes lx-rise {
+  from { opacity: 0; transform: translateY(12px) }
+  to   { opacity: 1; transform: none }
+}
+@keyframes lx-fade {
+  from { opacity: 0 }
+  to   { opacity: 1 }
+}
+@keyframes lx-sheetup {
+  from { transform: translateY(102%) }
+  to   { transform: none }
+}
+@keyframes lx-morph {
+  0%   { border-radius: 42% 58% 62% 38% / 48% 42% 58% 52%; transform: rotate(0deg) }
+  50%  { border-radius: 62% 38% 42% 58% / 58% 55% 45% 42%; transform: rotate(180deg) }
+  100% { border-radius: 42% 58% 62% 38% / 48% 42% 58% 52%; transform: rotate(360deg) }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
+  }
+}
