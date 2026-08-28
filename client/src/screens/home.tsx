@@ -22,7 +22,7 @@ import { cn } from '@/lib/utils'
    HOME
 
    The shelf. One card per collection, and a collection is a journey you
-   can commit to: 424 GRE words, or your own reading, or whatever list
+   can commit to: the GRE list, or your own reading, or whatever list
    gets added next.
 
    Committing means two decisions, so the card asks for both — which list,

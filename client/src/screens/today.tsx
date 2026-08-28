@@ -33,7 +33,7 @@ import { cn } from '@/lib/utils'
 
    One hero, one loud button, two quiet lists. The hero is the wall: the
    words you are actually carrying — everything you have started, plus
-   what is queued for today. Not the whole collection; 424 words is not a
+   what is queued for today. Not the whole collection; 431 words is not a
    wall, it is a page of text.
 
    Size is mastery, hue is tier. Picking a tier dims the rest rather than
