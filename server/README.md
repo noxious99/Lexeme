@@ -80,12 +80,21 @@ fails silently, with the API simply answering as though nobody is logged in:
 - `CLIENT_ORIGIN` lists the client's exact origin. A request carrying cookies
   cannot be answered with a wildcard, so this is an allowlist; `localhost:5173`
   is always on it.
-- `NODE_ENV=production` switches the cookie to `SameSite=None; Secure`. `Lax`
-  is never sent on a cross-site request, and `None` is only honoured together
-  with `Secure` — which is why both ends have to be HTTPS.
 - The client's `VITE_API_URL` points here.
 
-`sessionCookie` in `auth/auth.constants.ts` is the single definition of those
+That is the whole configuration. `config/origins.ts` answers both "who may call
+this" and "does the session cookie have to survive a cross-site request", and
+the second is derived from the first — an `https` origin in `CLIENT_ORIGIN`
+means the cookie is issued `SameSite=None; Secure`. `Lax` is never sent on a
+cross-site request and `None` is only honoured together with `Secure`, so the
+two move as a pair and there is no way to configure one without the other.
+
+There is deliberately no `NODE_ENV` switch for this. Two settings that have to
+agree are two settings that can disagree — and on a host like Render, setting
+`NODE_ENV=production` also makes npm skip devDependencies, which breaks the
+build outright since `nest` and `prisma` live there.
+
+`sessionCookie()` in `auth/auth.constants.ts` is the single definition of the
 attributes, and both issuing and clearing read it. A cookie is only removed by
 a `Set-Cookie` carrying the same name, path, `sameSite` and `secure`; get one
 wrong on the way out and the browser keeps the old cookie, so signing out

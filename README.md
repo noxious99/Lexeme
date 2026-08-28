@@ -153,8 +153,7 @@ Server environment, all in `server/.env` — see `.env.example`.
 |---|---|---|
 | `DB_URI` | **yes** | Postgres connection string. The pooled Neon endpoint is fine. |
 | `JWT_SECRET` | **yes** | Signs the session cookie. |
-| `CLIENT_ORIGIN` | in production | Origin(s) the deployed client is served from, comma-separated. The session is a cookie, and a credentialed request cannot be answered with a wildcard — so any origin not listed here is blocked by the browser. `localhost:5173` is always allowed. |
-| `NODE_ENV` | in production | Set to `production` on your host. It also switches the session cookie to `SameSite=None; Secure`, which is what lets a client on its own origin hold a session at all. |
+| `CLIENT_ORIGIN` | when deployed | Origin(s) the deployed client is served from, comma-separated — e.g. `https://lexeme.vercel.app`. The session is a cookie, and a credentialed request cannot be answered with a wildcard, so any origin not listed here is blocked by the browser. `localhost:5173` is always allowed. Naming an `https` origin also switches the session cookie to `SameSite=None; Secure`. |
 | `DIRECT_DB_URI` | for migrations | Non-pooled endpoint (drop the `-pooler` suffix). Neon's pooler blocks the advisory locks Prisma Migrate needs. |
 | `PORT` | no | Defaults to `3000`; your host usually sets it. |
 | `SEED_USER_*` | no | The account `npm run db:seed` creates. |
@@ -183,23 +182,60 @@ static files anywhere at all.
 The live API is at **`https://lexeme-rolz.onrender.com`** ([health
 check](https://lexeme-rolz.onrender.com/api/health/db)).
 
-**API** — build `npm run build`, start `npm run start:prod`, and set `DB_URI`,
-`JWT_SECRET`, `NODE_ENV=production` and `CLIENT_ORIGIN`. Run `npm run db:deploy`
-once against the database, then `db:seed` and `questions:seed`.
+### The API (Render, or anything that runs Node)
 
-**Client** — build `npm run build` and serve `dist/`.
+| Setting | Value |
+|---|---|
+| Root directory | `server` |
+| Build command | `npm ci --include=dev && npm run build` |
+| Start command | `npm run start:prod` |
+| Environment | `DB_URI`, `JWT_SECRET`, `CLIENT_ORIGIN` |
 
-Once the two are on different origins the session becomes a cross-site cookie,
-and three things have to agree or sign-in fails in a way that looks like nothing
-happened at all:
+`--include=dev` is not optional. The build needs `nest`, `prisma` and `tsc`,
+all of which are devDependencies — so if anything causes npm to skip dev
+dependencies, `nest build` fails with **exit status 127**, "command not found".
+Setting `NODE_ENV=production` in the host's environment does exactly that, which
+is why it is not in the table above and is not needed: the cookie works out its
+own attributes from `CLIENT_ORIGIN`.
 
-1. `CLIENT_ORIGIN` on the API names the exact origin the client is served from,
-   scheme included
-2. `NODE_ENV=production` on the API, so the cookie is `SameSite=None; Secure`
-3. `VITE_API_URL` in the client build points at the API
+Run the migrations once against the database, from your own machine or a shell
+on the host:
 
-Both ends must be HTTPS: a `Secure` cookie is not stored over plain HTTP, so a
-client served over HTTP can never hold a session.
+```sh
+npm run db:deploy && npm run db:seed && npm run questions:seed
+```
+
+### The client (Vercel, or any static host)
+
+| Setting | Value |
+|---|---|
+| Root directory | `client` |
+| Build command | `npm run build` |
+| Output directory | `dist` |
+| Environment | none — `.env.production` already points at the API |
+
+### Making the two find each other
+
+Each side needs the other's URL, and nothing else:
+
+```
+Vercel  https://your-project.vercel.app   ──calls──▶   Render  https://your-api.onrender.com
+   ▲                                                      │
+   └──────────── named in CLIENT_ORIGIN ──────────────────┘
+```
+
+- On the API, `CLIENT_ORIGIN` is the client's origin: scheme and domain, no
+  path, no trailing slash.
+- In the client, `VITE_API_URL` is the API's origin. Already committed in
+  `client/.env.production`; change it there if your API moves.
+
+Both ends must be HTTPS. A `Secure` cookie is not stored over plain HTTP, so a
+client served over HTTP can never hold a session — and the failure looks like
+being quietly signed out rather than like an error.
+
+Vercel gives each deployment its own preview URL, which changes every push.
+Those are separate origins, so only the domain you list will work; preview
+deployments will behave as though nobody is signed in.
 
 ## Project layout
 

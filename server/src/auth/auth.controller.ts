@@ -33,7 +33,7 @@ export class AuthController {
 
   private issue(res: Response, account: AccountDto): AccountDto {
     res.cookie(SESSION_COOKIE, this.auth.token(account.id), {
-      ...sessionCookie,
+      ...sessionCookie(),
       maxAge: SESSION_MAX_AGE_MS,
     });
     return account;
@@ -91,7 +91,7 @@ export class AuthController {
   @HttpCode(204)
   logout(@Res({ passthrough: true }) res: Response): void {
     /* the same attributes it was written with, or the browser keeps it */
-    res.clearCookie(SESSION_COOKIE, sessionCookie);
+    res.clearCookie(SESSION_COOKIE, sessionCookie());
   }
 
   /** Lets the client restore a session on reload. Null when nobody is signed in. */

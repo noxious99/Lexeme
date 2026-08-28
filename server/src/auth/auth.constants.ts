@@ -1,5 +1,7 @@
 import type { CookieOptions } from 'express';
 
+import { isCrossSite } from '../config/origins.js';
+
 export const SESSION_COOKIE = 'lexeme_session';
 export const SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
@@ -10,18 +12,17 @@ export const SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
  * out and the browser keeps the old cookie, so signing out appears to work and
  * then the next reload signs you back in. Both paths read this.
  *
- * In production the client is served from its own origin — a static host, not
- * this server — so the cookie is cross-site and has to say so. SameSite=None
- * is the only value a browser will send on a cross-site request, and it is
- * only honoured together with Secure, which is why the two move as a pair.
- * Locally the client comes through the Vite proxy on the same origin, where
- * Lax is both sufficient and stricter.
+ * It is a function rather than a constant because the environment is not
+ * necessarily loaded when this module is imported — .env is read while the app
+ * is being constructed, which is after imports resolve. Reading it per request
+ * costs nothing and cannot go stale.
  */
-export const crossSite = process.env.NODE_ENV === 'production';
-
-export const sessionCookie: CookieOptions = {
-  httpOnly: true,
-  sameSite: crossSite ? 'none' : 'lax',
-  secure: crossSite,
-  path: '/',
-};
+export function sessionCookie(): CookieOptions {
+  const crossSite = isCrossSite();
+  return {
+    httpOnly: true,
+    sameSite: crossSite ? 'none' : 'lax',
+    secure: crossSite,
+    path: '/',
+  };
+}
