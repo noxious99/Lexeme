@@ -1,6 +1,18 @@
 import type * as React from 'react'
 import { useEffect, useRef, useState } from 'react'
-import { Check, Plus, Search, Trash2, X } from 'lucide-react'
+import {
+  Check,
+  ChevronDown,
+  Eye,
+  EyeOff,
+  LogOut,
+  Plus,
+  Search,
+  ShieldCheck,
+  Trash2,
+  UserRound,
+  X,
+} from 'lucide-react'
 
 import { Eyebrow } from '@/components/lexeme/eyebrow'
 import { HueChip, HueDot } from '@/components/lexeme/hue-chip'
@@ -19,14 +31,19 @@ import {
   progressOf,
 } from '@/lib/words'
 import {
-  MY_READING,
+  type Account,
   type Draft,
   addWord,
+  claimAccount,
   isAdded,
   lookUp,
   removeWord,
+  signOut,
+  useAccount,
   useCollections,
+  useSessions,
   useWords,
+  type Session,
 } from '@/lib/store'
 import { hueClass } from '@/lib/hue'
 import { cn } from '@/lib/utils'
@@ -43,6 +60,169 @@ import { cn } from '@/lib/utils'
    and everything you have.
    ============================================================ */
 
+const MIN_PASSWORD = 8
+
+/* A guest is one email away from a real account, and the row never changes,
+   so nothing they have learned is at stake. The form says so plainly —
+   the usual reason people refuse to sign up is fear of starting over. */
+function ClaimAccount({ name }: { name: string }) {
+  const [open, setOpen] = useState(false)
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [reveal, setReveal] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+  const ready = emailOk && password.length >= MIN_PASSWORD && !busy
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    if (!ready) return
+    setBusy(true)
+    setError(null)
+    const res = await claimAccount(email, password)
+    if (!res.ok) setError(res.reason)
+    setBusy(false)
+  }
+
+  if (!open) {
+    return (
+      <Card className="ring-hairline hue-verdigris edge-hue gap-0 border p-4">
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="press tap flex w-full cursor-pointer items-center gap-3 text-left"
+        >
+          <span className="tint-hue edge-hue grid size-9 shrink-0 place-items-center rounded-full border">
+            <ShieldCheck className="text-hue size-4" />
+          </span>
+          <span className="min-w-0">
+            <span className="text-fg block text-sm font-semibold">Make this account permanent</span>
+            <span className="text-fg-muted mt-0.5 block text-[11.5px] leading-snug">
+              Add an email and password. {name} keeps everything it has learned.
+            </span>
+          </span>
+        </button>
+      </Card>
+    )
+  }
+
+  return (
+    <Card className="ring-hairline hue-verdigris edge-hue gap-0 border p-4">
+      <div className="flex items-start justify-between gap-2">
+        <Eyebrow>Make it permanent</Eyebrow>
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(false)
+            setError(null)
+          }}
+          aria-label="Close"
+          className="press tap text-fg-2 -mt-1 -mr-1 cursor-pointer p-1"
+        >
+          <X className="size-4" />
+        </button>
+      </div>
+
+      <p className="text-fg-muted mt-2 text-[11.5px] leading-relaxed">
+        Nothing is copied or reset — {name} becomes your account, with the same progress.
+      </p>
+
+      <form onSubmit={submit} className="mt-3">
+        <Input
+          type="email"
+          value={email}
+          onChange={(e) => {
+            setEmail(e.target.value)
+            setError(null)
+          }}
+          placeholder="you@example.com"
+          autoComplete="email"
+          autoCapitalize="off"
+          spellCheck={false}
+          className="bg-raised border-control text-fg placeholder:text-fg-faint h-auto rounded-[14px] px-3.5 py-2.5 text-[14px]"
+        />
+        <div className="relative mt-2.5">
+          <Input
+            type={reveal ? 'text' : 'password'}
+            value={password}
+            onChange={(e) => {
+              setPassword(e.target.value)
+              setError(null)
+            }}
+            placeholder={`Password, ${MIN_PASSWORD} characters or more`}
+            autoComplete="new-password"
+            className="bg-raised border-control text-fg placeholder:text-fg-faint h-auto rounded-[14px] py-2.5 pr-11 pl-3.5 text-[14px]"
+          />
+          <button
+            type="button"
+            onClick={() => setReveal((r) => !r)}
+            aria-label={reveal ? 'Hide password' : 'Show password'}
+            className="press tap text-fg-muted hover:text-fg absolute top-1/2 right-3 -translate-y-1/2 cursor-pointer"
+          >
+            {reveal ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+          </button>
+        </div>
+
+        <Button
+          type="submit"
+          disabled={!ready}
+          className="press bg-accent text-accent-fg glow-accent mt-3 h-auto w-full gap-2 rounded-[16px] py-3 text-[14px] font-semibold disabled:opacity-40 disabled:shadow-none"
+        >
+          {busy ? (
+            <>
+              <span className="morph bg-accent-fg block size-[14px]" /> Saving your account
+            </>
+          ) : (
+            'Save the account'
+          )}
+        </Button>
+      </form>
+
+      {error && (
+        <p className="fade text-orpiment mt-3 text-[12px] leading-relaxed">{error}</p>
+      )}
+    </Card>
+  )
+}
+
+function Identity({ account }: { account: Account }) {
+  const guest = account.type === 'GUEST'
+  const label = account.displayName ?? account.email ?? 'Guest'
+
+  return (
+    <Card className="ring-hairline gap-0 p-4">
+      <div className="flex items-center gap-3">
+        <span className="tint-woad edge-woad grid size-10 shrink-0 place-items-center rounded-full border">
+          <UserRound className="text-woad size-[18px]" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="text-fg truncate text-sm font-semibold">{label}</div>
+          <div className="text-fg-muted mt-0.5 text-[11.5px]">
+            {guest ? 'Guest account — no email attached yet' : 'Signed in'}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => void signOut()}
+          aria-label={guest ? 'End guest session' : 'Sign out'}
+          className="press tap text-fg-muted hover:text-fg shrink-0 cursor-pointer p-1.5"
+        >
+          <LogOut className="size-4" />
+        </button>
+      </div>
+
+      {guest && (
+        <p className="border-hairline text-fg-faint mt-3.5 border-t pt-3.5 text-[11.5px] leading-relaxed">
+          Your progress is saved against this guest account, and this browser will offer it back
+          if you sign out. Add an email below to keep it anywhere.
+        </p>
+      )}
+    </Card>
+  )
+}
+
 function Standing({
   words,
   collections,
@@ -53,7 +233,7 @@ function Standing({
   day: number | null
 }) {
   const p = progressOf(words, 0)
-  const mine = words.filter((w) => w.collection === MY_READING).length
+  const mine = words.filter((w) => isAdded(w)).length
 
   return (
     <Card className="ring-hairline gap-0 rounded-[26px] p-[18px]">
@@ -110,6 +290,7 @@ function AddWord() {
   const [term, setTerm] = useState('')
   const [gloss, setGloss] = useState('')
   const [busy, setBusy] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [note, setNote] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   /* The result is stored with the term it belongs to, so a stale answer
      is discarded during render rather than cleared by the effect. */
@@ -141,9 +322,11 @@ function AddWord() {
     }
   }, [clean])
 
-  function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault()
-    const res = addWord({
+    if (saving) return
+    setSaving(true)
+    const res = await addWord({
       word: clean,
       gloss: gloss.trim() || found?.gloss,
       pos: found?.pos,
@@ -159,6 +342,7 @@ function AddWord() {
     } else {
       setNote({ kind: 'err', text: res.reason })
     }
+    setSaving(false)
   }
 
   if (!open) {
@@ -245,10 +429,10 @@ function AddWord() {
 
         <Button
           type="submit"
-          disabled={!clean}
+          disabled={!clean || saving}
           className="press bg-accent text-accent-fg glow-accent mt-3 h-auto w-full rounded-[16px] py-3 text-[14px] font-semibold disabled:opacity-40 disabled:shadow-none"
         >
-          Add to My reading
+          {saving ? 'Adding' : 'Add to My reading'}
         </Button>
       </form>
 
@@ -267,6 +451,155 @@ function AddWord() {
   )
 }
 
+/* What you actually did, day by day. Streaks are counted on days you sat
+   down at all, not on finishing — a five-word evening still counts, and a
+   tracker that punishes a short day teaches people to skip it. */
+/** The date the sitting opened, for the row's subtitle. */
+function dateLabel(day: string): string {
+  const [y, m, d] = day.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+  })
+}
+
+/** Consecutive days of the journey actually sat, counting back from the
+    latest. A sitting opened but never reviewed in does not count, and the
+    live one not being finished yet must not break a run still alive. */
+function streakOf(sessions: Session[]): number {
+  const sat = sessions.filter((s) => s.reviewed > 0).map((s) => s.dayNumber)
+  if (!sat.length) return 0
+  const days = new Set(sat)
+  let streak = 0
+  for (let n = Math.max(...sat); n > 0 && days.has(n); n--) streak++
+  return streak
+}
+
+function Sitting({ session, onQuiz }: { session: Session; onQuiz: (day: number) => void }) {
+  const total = session.held + session.slipped
+  return (
+    <div className="px-4 py-3">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-fg text-[13px] font-medium">Day {session.dayNumber}</span>
+        <span className="font-data text-fg-muted text-[10px]">
+          {dateLabel(session.day)} &middot; {session.reviewed} word
+          {session.reviewed === 1 ? '' : 's'}
+          {session.finished ? '' : ' \u00b7 unfinished'}
+        </span>
+      </div>
+
+      {/* held against slipped, at a glance */}
+      <div className="mt-2 flex h-1.5 gap-0.5 overflow-hidden rounded-full">
+        {session.held > 0 && (
+          <div
+            className="bg-verdigris"
+            style={{ width: `${(session.held / Math.max(1, total)) * 100}%` }}
+          />
+        )}
+        {session.slipped > 0 && (
+          <div
+            className="bg-orpiment"
+            style={{ width: `${(session.slipped / Math.max(1, total)) * 100}%` }}
+          />
+        )}
+        {total === 0 && <div className="bg-sunken w-full" />}
+      </div>
+
+      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
+        <span className="font-data text-verdigris text-[9.5px] tracking-[0.07em] uppercase">
+          {session.held} held
+        </span>
+        <span className="font-data text-orpiment text-[9.5px] tracking-[0.07em] uppercase">
+          {session.slipped} slipped
+        </span>
+        {session.planned > 0 && (
+          <span className="font-data text-fg-faint text-[9.5px] tracking-[0.07em] uppercase">
+            of {session.planned} planned
+          </span>
+        )}
+      </div>
+
+      {/* A sitting stays quizzable for good, and the questions differ each
+          time — which is the point of coming back to an old one. */}
+      <button
+        type="button"
+        onClick={() => onQuiz(session.dayNumber)}
+        className="press tap hue-woad tint-hue edge-hue text-hue mt-3 w-full cursor-pointer rounded-[12px] border py-2 text-[12px] font-medium"
+      >
+        Quiz these {session.reviewed} again
+      </button>
+    </div>
+  )
+}
+
+/* The latest sitting is what you want to see; the ones behind it are for
+   when you go looking. So they fold away behind a count rather than making
+   the screen scroll past a month of history to reach the library. */
+function History({ sessions, onQuiz }: { sessions: Session[]; onQuiz: (day: number) => void }) {
+  const [open, setOpen] = useState(false)
+  const sat = sessions.filter((s) => s.reviewed > 0)
+  const streak = streakOf(sessions)
+  const [latest, ...earlier] = sat
+
+  return (
+    <section>
+      <div className="flex items-baseline justify-between gap-3">
+        <Eyebrow>Sittings</Eyebrow>
+        {streak > 0 && (
+          <span className="font-data text-verdigris text-[10px] tracking-[0.07em] uppercase">
+            {streak} day{streak === 1 ? '' : 's'} running
+          </span>
+        )}
+      </div>
+
+      {sat.length === 0 ? (
+        <Card className="ring-hairline mt-2.5 gap-0 p-5 text-center">
+          <p className="text-fg-muted text-[12.5px] leading-relaxed">
+            Nothing yet. Every session you sit shows up here, with what held and what slipped.
+          </p>
+        </Card>
+      ) : (
+        <Card className="ring-hairline mt-2.5 gap-0 py-1">
+          <Sitting session={latest} onQuiz={onQuiz} />
+
+          {earlier.length > 0 && (
+            <>
+              <button
+                type="button"
+                onClick={() => setOpen((o) => !o)}
+                aria-expanded={open}
+                className="press tap border-hairline text-fg-2 hover:bg-sunken flex w-full cursor-pointer items-center justify-between border-t px-4 py-3 text-left"
+              >
+                <span className="text-[12.5px] font-medium">
+                  {open
+                    ? 'Hide earlier sittings'
+                    : `${earlier.length} earlier sitting${earlier.length === 1 ? '' : 's'}`}
+                </span>
+                <ChevronDown
+                  className={cn(
+                    'text-fg-muted size-4 transition-transform duration-200',
+                    open && 'rotate-180',
+                  )}
+                />
+              </button>
+
+              {open && (
+                <div className="fade">
+                  {earlier.map((s) => (
+                    <div key={s.collection + s.dayNumber} className="border-hairline border-t">
+                      <Sitting session={s} onQuiz={onQuiz} />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </Card>
+      )}
+    </section>
+  )
+}
+
 const SCOPES = [
   { id: 'all', label: 'All' },
   { id: 'mine', label: 'Mine' },
@@ -281,7 +614,7 @@ function Library({ words, collections }: { words: Word[]; collections: Collectio
 
   const query = q.trim().toLowerCase()
   const list = words
-    .filter((w) => (scope === 'mine' ? w.collection === MY_READING : true))
+    .filter((w) => (scope === 'mine' ? isAdded(w) : true))
     .filter((w) => (scope === 'started' ? w.mastery > 0 : true))
     .filter((w) => !query || w.word.includes(query) || w.gloss.toLowerCase().includes(query))
 
@@ -416,9 +749,11 @@ function Library({ words, collections }: { words: Word[]; collections: Collectio
   )
 }
 
-export function You({ day }: { day: number | null }) {
+export function You({ day, onQuiz }: { day: number | null; onQuiz: (day: number) => void }) {
   const words = useWords()
   const collections = useCollections()
+  const account = useAccount()
+  const sessions = useSessions()
 
   return (
     <div className="pt-1">
@@ -429,8 +764,16 @@ export function You({ day }: { day: number | null }) {
       </header>
 
       <div className="mt-4 flex flex-col gap-3 px-5">
+        {account && <Identity account={account} />}
+        {account?.type === 'GUEST' && (
+          <ClaimAccount name={account.displayName ?? 'This account'} />
+        )}
         <Standing words={words} collections={collections} day={day} />
         <AddWord />
+      </div>
+
+      <div className="mt-6 px-5">
+        <History sessions={sessions} onQuiz={onQuiz} />
       </div>
 
       <div className="mt-6 px-5">
