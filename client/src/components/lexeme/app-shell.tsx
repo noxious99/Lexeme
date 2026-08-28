@@ -20,7 +20,7 @@ export function AppShell({ children, nav }: { children: React.ReactNode; nav?: R
         backgroundAttachment: 'fixed',
       }}
     >
-      <main className="mx-auto w-full max-w-md pt-4 pb-32">{children}</main>
+      <main className={nav ? 'mx-auto w-full max-w-md pt-4 pb-32' : ''}>{children}</main>
       {nav}
     </div>
   )

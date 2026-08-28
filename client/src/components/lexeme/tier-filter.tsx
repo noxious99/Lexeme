@@ -34,7 +34,7 @@ export function TierFilter({
   onChange,
 }: {
   words: Word[]
-  collection: number
+  collection: string | string[]
   tier: Tier | null
   onChange: (tier: Tier | null) => void
 }) {

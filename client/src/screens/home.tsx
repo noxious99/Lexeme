@@ -31,7 +31,7 @@ import { cn } from '@/lib/utils'
    rather than a dropdown somewhere.
    ============================================================ */
 
-function TierMix({ words, collection }: { words: Word[]; collection: number }) {
+function TierMix({ words, collection }: { words: Word[]; collection: string }) {
   const mix = tierMixIn(words, collection)
   const total = mix.reduce((n, t) => n + t.count, 0)
   if (mix.length < 2) return null
@@ -192,17 +192,17 @@ export function Home({
 }: {
   words: Word[]
   collections: Collection[]
-  active: number | null
+  active: string | null
   daily: number
   /** when the active collection was started; null before any journey */
   startedAt: Date | null
   onDaily: (n: number) => void
-  onStart: (collection: number) => void
+  onStart: (collection: string, daily: number) => void
 }) {
   /* the rate being edited belongs to whichever card you are touching, so
      an unstarted collection can be tuned before you commit to it */
-  const [editing, setEditing] = useState<number | null>(null)
-  const [draft, setDraft] = useState<Record<number, number>>({})
+  const [editing, setEditing] = useState<string | null>(null)
+  const [draft, setDraft] = useState<Record<string, number>>({})
 
   const rateFor = (c: Collection) =>
     c.id === active && editing !== c.id ? daily : (draft[c.id] ?? c.daily)
@@ -247,10 +247,9 @@ export function Home({
               setDraft((d) => ({ ...d, [c.id]: n }))
               if (c.id === active) onDaily(n)
             }}
-            onStart={() => {
-              onDaily(rateFor(c))
-              onStart(c.id)
-            }}
+            /* the rate is settled here rather than in a separate call, so a
+               collection you have not committed to never writes anything */
+            onStart={() => onStart(c.id, rateFor(c))}
           />
         ))}
       </div>

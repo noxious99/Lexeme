@@ -21,8 +21,10 @@ import {
   hueOf,
   dateLine,
   dayOf,
+  localDay,
   minutesFor,
 } from '@/lib/words'
+import type { Session } from '@/lib/store'
 import { hueClass } from '@/lib/hue'
 import { cn } from '@/lib/utils'
 
@@ -39,34 +41,72 @@ import { cn } from '@/lib/utils'
    every number on the screen follows the filter.
    ============================================================ */
 
+/** "yesterday" / "on 26 Aug" — for the carry-over line. */
+function dayGap(day: string, today: string): string {
+  const [y, m, d] = day.split('-').map(Number)
+  const [ty, tm, td] = today.split('-').map(Number)
+  const diff = Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(y, m - 1, d)) / 86_400_000)
+  if (diff === 1) return 'yesterday'
+  if (diff < 7) return `${diff} days ago`
+  return `on ${new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
+}
+
 export function Today({
   words,
   collections,
   roots,
   misses,
   collection,
+  studySet,
   daily,
   startedAt,
+  session,
+  previous,
   onStart,
+  onQuiz,
 }: {
   words: Word[]
   collections: Collection[]
   roots: Root[]
   misses: Miss[]
-  collection: number
+  collection: string
+  /** the collection plus your own words — what the day is drawn from */
+  studySet: string[]
   /** words a day, as chosen on Home */
   daily: number
   /** when this collection was started, which is what day 1 means */
   startedAt: Date
+  /** today's sitting, if one has been started */
+  session: Session | null
+  /** the last sitting before today, for the carry-over line */
+  previous: Session | null
   onStart: (tier: Tier | null) => void
+  /** open the quiz over this sitting's words */
+  onQuiz: () => void
 }) {
-  const [tier, setTier] = useState<Tier | null>(null)
+  /* start on the tier today's sitting is using, so the screen matches what
+     the button is about to continue */
+  const [tier, setTier] = useState<Tier | null>((session?.tier ?? null) as Tier | null)
 
   const active = collections.find((c) => c.id === collection)
-  const wall = carrying(words, collection, tier, daily)
-  const due = dueIn(words, collection, tier)
-  const today = dailyIn(words, collection, tier, daily)
+  const wall = carrying(words, studySet, tier, daily)
+  const due = dueIn(words, studySet, tier)
+  const today = dailyIn(words, studySet, tier, daily)
   const tierName = tier === null ? null : TIERS[tier].name
+
+  /* A sitting is only resumable in the queue it was started against, so
+     changing the filter turns Continue back into Start. */
+  const today0 = localDay()
+  /* an earlier sitting that never reached the end of its own queue */
+  const carried =
+    previous && !previous.finished && previous.planned > previous.reviewed
+      ? previous.planned - previous.reviewed
+      : 0
+  const position = session?.position ?? 0
+  const resuming =
+    session !== null && position > 0 && tier === (session.tier ?? null) && position < today.length
+  const finished =
+    session !== null && tier === (session.tier ?? null) && position >= today.length && today.length > 0
 
   return (
     <div className="pt-1">
@@ -89,8 +129,24 @@ export function Today({
         </p>
       </header>
 
+      {/* What happened to an unfinished day. Nothing is lost by not
+          finishing — an unmastered word is still due, so it comes back at
+          the head of today's queue — and saying so is kinder than leaving
+          someone to wonder whether they dropped it. */}
+      {carried > 0 && (
+        <div className="px-5 pt-3.5">
+          <div className="hue-orpiment tint-hue edge-hue rounded-2xl border px-3.5 py-2.5">
+            <p className="text-fg-2 text-[11.5px] leading-relaxed">
+              You left {carried} word{carried === 1 ? '' : 's'} unfinished{' '}
+              {previous ? dayGap(previous.day, today0) : 'last time'}. They are still due, so they
+              come first today.
+            </p>
+          </div>
+        </div>
+      )}
+
       <div className="pt-[18px]">
-        <TierFilter words={words} collection={collection} tier={tier} onChange={setTier} />
+        <TierFilter words={words} collection={studySet} tier={tier} onChange={setTier} />
       </div>
 
       {/* HERO — the wall */}
@@ -140,7 +196,7 @@ export function Today({
                   {level.name}
                 </span>
                 <span className="font-data text-fg-faint text-[9.5px]">
-                  {countAtLevel(words, i, collection, tier, daily)}
+                  {countAtLevel(words, i, studySet, tier, daily)}
                 </span>
               </div>
             ))}
@@ -152,19 +208,52 @@ export function Today({
       <div className="px-5 pt-4">
         <Button
           onClick={() => onStart(tier)}
-          disabled={today.length === 0}
+          disabled={today.length === 0 || finished}
           className="press bg-accent text-accent-fg glow-accent h-auto w-full justify-between rounded-[22px] px-5 py-4 disabled:opacity-40 disabled:shadow-none"
         >
           <span className="text-[15.5px] font-semibold">
-            {today.length === 0 ? 'Nothing left here' : 'Start the session'}
+            {today.length === 0
+              ? 'Nothing left here'
+              : finished
+                ? "Today's words are done"
+                : resuming
+                  ? 'Continue the session'
+                  : 'Start the session'}
           </span>
           <span className="font-data text-[11.5px] opacity-70">
             {today.length === 0
               ? 'ALL MASTERED'
-              : `${today.length} WORDS · ~${minutesFor(today.length)} MIN`}
+              : finished
+                ? `${session.held} HELD · ${session.slipped} SLIPPED`
+                : resuming
+                  ? `WORD ${position + 1} OF ${today.length}`
+                  : `${today.length} WORDS · ~${minutesFor(today.length)} MIN`}
           </span>
         </Button>
       </div>
+
+      {/* Once the day's words have been through the drill, the quiz is the
+          harder half: recognising a word on a card is easier than choosing
+          it in a sentence you have not seen. */}
+      {/* Offered as soon as there is anything to be asked about, not only
+          at the end of the queue: someone who has done six words should be
+          able to test those six. */}
+      {session && session.reviewed > 0 && (
+        <div className="px-5 pt-3">
+          <Button
+            onClick={onQuiz}
+            variant="outline"
+            className="press hue-woad tint-hue edge-hue text-hue h-auto w-full justify-between rounded-[22px] border px-5 py-4"
+          >
+            <span className="text-[15px] font-semibold">
+              {finished ? 'Take the quiz' : 'Quiz what you have done'}
+            </span>
+            <span className="font-data text-[11px] opacity-80">
+              {session.reviewed} WORD{session.reviewed === 1 ? '' : 'S'} · GRE STYLE
+            </span>
+          </Button>
+        </div>
+      )}
 
       {/* roots */}
       {roots.length > 0 && (

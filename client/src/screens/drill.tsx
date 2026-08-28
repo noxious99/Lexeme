@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowLeft, Check, PenLine, Volume2 } from 'lucide-react'
+import { ArrowLeft, Check, ChevronLeft, PenLine, Volume2, VolumeX } from 'lucide-react'
 
 import { Eyebrow } from '@/components/lexeme/eyebrow'
 import { HueChip } from '@/components/lexeme/hue-chip'
@@ -37,6 +37,11 @@ export function Drill({
   onLeave,
   onCompose,
   onNext,
+  given,
+  canGoBack,
+  onBack,
+  onResume,
+  behind,
 }: {
   card: Word
   collections: Collection[]
@@ -46,15 +51,46 @@ export function Drill({
   onLeave: () => void
   onCompose: () => void
   onNext: (grade: Grade) => void
+  /** the grade already given to this card, if it has been answered */
+  given?: Grade
+  canGoBack: boolean
+  onBack: () => void
+  /** set when looking back; returns to where the drill had got to */
+  onResume?: () => void
+  /** how many cards ahead the drill had reached */
+  behind: number
 }) {
   /* A new word arrives face down. The shell keys this component on the
      word, so every one of these starts fresh without an effect. */
-  const [shown, setShown] = useState(false)
+  /* A card you have already answered opens face up: you came back to read
+     it, not to be tested on it again. */
+  const [shown, setShown] = useState(Boolean(given))
+  /* Playback fails often enough — a dead recording, a browser that refuses
+     to autoplay — that swallowing the error leaves the learner tapping a
+     button that does nothing. Say so instead. */
+  const [sound, setSound] = useState<'idle' | 'loading' | 'playing' | 'failed'>('idle')
   const [manual, setManual] = useState<Grade | null>(null)
   const [asked, setAsked] = useState(false)
 
+  /** Plays the recording, and admits it when there is nothing to play. */
+  async function say() {
+    if (!card.audio) return
+    setSound('loading')
+    const audio = new Audio(card.audio)
+    audio.addEventListener('ended', () => setSound('idle'))
+    audio.addEventListener('error', () => setSound('failed'))
+    try {
+      await audio.play()
+      setSound('playing')
+    } catch {
+      /* a rejected play() is usually the browser's autoplay policy or a
+         file that never arrived; either way the learner should be told */
+      setSound('failed')
+    }
+  }
+
   /* the checker proposes a grade; tapping one overrules it */
-  const grade = manual ?? mine?.grade ?? null
+  const grade = manual ?? given ?? mine?.grade ?? null
   const hue = hueOf(card)
 
   return (
@@ -86,7 +122,36 @@ export function Drill({
         <span className="font-data text-fg-muted shrink-0 text-[10.5px]">
           {position + 1}/{total}
         </span>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={onBack}
+          disabled={!canGoBack}
+          aria-label="Previous word"
+          className="press size-[30px] shrink-0 rounded-full disabled:opacity-25"
+        >
+          <ChevronLeft className="text-fg-2 size-4" />
+        </Button>
       </div>
+
+      {/* Looking back is a distinct state, and saying so is what stops it
+          feeling like the drill lost your place. */}
+      {onResume && (
+        <div className="px-5 pt-3">
+          <button
+            type="button"
+            onClick={onResume}
+            className="press tap hue-woad tint-hue edge-hue flex w-full cursor-pointer items-center justify-between rounded-[14px] border px-3.5 py-2"
+          >
+            <span className="text-fg-2 text-[11.5px]">
+              Looking back{behind > 0 ? ` · ${behind} ahead of here` : ''}
+            </span>
+            <span className="text-hue font-data text-[10px] tracking-[0.07em] uppercase">
+              Back to where I was
+            </span>
+          </button>
+        </div>
+      )}
 
       {/* the card */}
       <div className="px-5 pt-5">
@@ -106,11 +171,27 @@ export function Drill({
             {card.audio && (
               <button
                 type="button"
-                onClick={() => void new Audio(card.audio).play().catch(() => {})}
-                aria-label={`Hear ${card.word}`}
-                className="press tap tint-hue edge-hue text-hue grid size-6 shrink-0 place-items-center rounded-full border"
+                onClick={() => void say()}
+                disabled={sound === 'loading'}
+                aria-label={
+                  sound === 'failed' ? `No recording available for ${card.word}` : `Hear ${card.word}`
+                }
+                title={sound === 'failed' ? 'That recording could not be played' : undefined}
+                className={cn(
+                  'press tap grid size-6 shrink-0 place-items-center rounded-full border',
+                  sound === 'failed'
+                    ? 'hue-learn tint-hue edge-hue text-hue'
+                    : 'tint-hue edge-hue text-hue',
+                  sound === 'playing' && 'glow-hue',
+                )}
               >
-                <Volume2 className="size-3" />
+                {sound === 'loading' ? (
+                  <span className="morph bg-hue block size-2" />
+                ) : sound === 'failed' ? (
+                  <VolumeX className="size-3" />
+                ) : (
+                  <Volume2 className="size-3" />
+                )}
               </button>
             )}
             <span className="font-display text-fg-muted text-[13px] italic">{posOf(card)}</span>
@@ -257,7 +338,11 @@ export function Drill({
       {shown && (
         <div className="rise px-5 pt-[18px]">
           <Eyebrow className="mb-2.5">
-            {mine ? 'Suggested from your sentence · tap to change' : 'How did that go?'}
+            {given
+              ? 'You said this · tap to change it'
+              : mine
+                ? 'Suggested from your sentence · tap to change'
+                : 'How did that go?'}
           </Eyebrow>
           <div className="flex gap-1.5">
             {GRADES.map((g) => {
@@ -287,7 +372,7 @@ export function Drill({
               onClick={() => onNext(grade)}
               className="rise press bg-accent text-accent-fg glow-accent mt-3 h-auto w-full gap-2 rounded-[20px] py-[15px] text-[15px] font-semibold"
             >
-              Next word <Check className="size-4" strokeWidth={3} />
+              {given ? 'Keep going' : 'Next word'} <Check className="size-4" strokeWidth={3} />
             </Button>
           )}
         </div>
