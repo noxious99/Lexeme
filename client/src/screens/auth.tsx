@@ -74,8 +74,7 @@ export function Auth() {
           lexe<span className="text-woad">.me</span>
         </h1>
         <p className="text-fg-2 mt-3 max-w-[300px] text-[13.5px] leading-relaxed">
-          A word is worth knowing when you can use it. Learn where each one comes from, then write
-          a sentence and have it checked.
+          A word is worth knowing when you can use it.
         </p>
       </header>
 
