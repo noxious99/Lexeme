@@ -1,0 +1,330 @@
+// Prisma schema — https://pris.ly/d/prisma-schema
+// Fields are camelCase in TypeScript and snake_case in Postgres (via @map).
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Distinguishes seeded/curated content from anything a user creates.
+enum ContentType {
+  SYSTEM
+  USER
+}
+
+enum UserType {
+  GUEST
+  MEMBER
+  ADMIN
+}
+
+/// Word lists the entry was sourced from (db.csv `sources`: B|G|M|K|BL).
+/// How a word went in a sitting, ordered by how soon it comes back.
+enum ReviewGrade {
+  MISS
+  HARD
+  GOOD
+  EASY
+}
+
+/// The two GRE formats worth drilling. Completion takes one answer;
+/// equivalence takes two, which is what makes it test near-synonyms.
+enum QuestionKind {
+  COMPLETION
+  EQUIVALENCE
+}
+
+enum WordSource {
+  B // Barron's
+  G // GregMat
+  M // Magoosh
+  K // Kaplan
+  BL // BrightLink
+}
+
+model User {
+  id           String    @id @default(uuid(7)) @map("user_id") @db.Uuid
+  username     String    @unique
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  type         UserType  @default(GUEST)
+  verified     Boolean   @default(false)
+  displayName  String?   @map("display_name")
+  lastLoginAt  DateTime? @map("last_login_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  collections Collection[]
+  progress    UserWordProgress[]
+  journeys    UserJourney[]
+  sessions    StudySession[]
+  attempts    QuizAttempt[]
+
+  @@map("users")
+}
+
+model Collection {
+  id        String      @id @default(uuid(7)) @map("collection_id") @db.Uuid
+  name      String      @map("collection_name")
+  type      ContentType @default(SYSTEM)
+  hue       String?
+  dailyGoal Int?        @map("daily_goal")
+  blurb     String?
+  /// Null for SYSTEM collections; set for user-created ones.
+  ownerId   String?     @map("owner_id") @db.Uuid
+  createdAt DateTime    @default(now()) @map("created_at")
+  updatedAt DateTime    @updatedAt @map("updated_at")
+
+  owner    User?          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  words    Word[]
+  journeys UserJourney[]
+  sessions StudySession[]
+
+  @@unique([ownerId, name])
+  @@index([ownerId])
+  @@map("collections")
+}
+
+model Word {
+  id           String       @id @default(uuid(7)) @map("word_id") @db.Uuid
+  /// Unique within its collection, not globally — two learners must both
+  /// be able to add the same word to their own reading.
+  word         String
+  collectionId String       @map("collection_id") @db.Uuid
+  type         ContentType  @default(SYSTEM)
+  rank         Int?
+  tier         Int?
+  pos          String?
+  gloss        String?
+  example      String?
+  sources      WordSource[]
+  ipa          String?
+  /// Extra sense lines beyond `gloss` (db.csv `senses`, pipe-separated).
+  senses       String[]
+  /// Morpheme breakdown: [{ "piece": "an-", "gloss": "not" }, ...]
+  morphs       Json?
+  origin       String?
+  /// Etymologically related words (db.csv `family`, pipe-separated).
+  family       String[]
+  audio        String?
+  createdAt    DateTime     @default(now()) @map("created_at")
+  updatedAt    DateTime     @updatedAt @map("updated_at")
+
+  collection Collection         @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  progress   UserWordProgress[]
+  sessions   SessionWord[]
+  questions  Question[]
+
+  @@unique([collectionId, word])
+  @@index([collectionId])
+  @@index([rank])
+  @@index([tier])
+  @@map("words")
+}
+
+/// Per-user learning state. `mastery` lives here rather than on Word because
+/// it describes a user's progress, not the word itself.
+model UserWordProgress {
+  id             String    @id @default(uuid(7)) @map("progress_id") @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  wordId         String    @map("word_id") @db.Uuid
+  mastery        Int       @default(0)
+  missCount      Int       @default(0) @map("miss_count")
+  note           String?
+  lastReviewedAt DateTime? @map("last_reviewed_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  word Word @relation(fields: [wordId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, wordId])
+  @@index([userId])
+  @@map("user_word_progress")
+}
+
+/// One learner's commitment to one collection: which list, how much a day,
+/// and when they started it. The most recently opened row is the journey
+/// Today serves, so there is no second field to keep in step.
+model UserJourney {
+  id           String   @id @default(uuid(7)) @map("journey_id") @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  collectionId String   @map("collection_id") @db.Uuid
+  /// Words a day, as chosen on the Home card.
+  dailyGoal    Int      @default(24) @map("daily_goal")
+  /// Day 1 of this journey — what the Today header counts from.
+  startedAt    DateTime @default(now()) @map("started_at")
+  /// How far into the day's queue the drill had got.
+  position     Int      @default(0)
+  /// Which tier the session was filtered to, if any. Without it a resumed
+  /// position would index into a different queue and land on another word.
+  tier         Int?
+  lastOpenedAt DateTime @default(now()) @map("last_opened_at")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  collection Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, collectionId])
+  @@index([userId])
+  @@map("user_journeys")
+}
+
+/// One sitting with one collection: the session in progress, and once it
+/// lapses, the record of it.
+///
+/// A sitting is a day of the *learner's* journey rather than a calendar
+/// date. It stays current for 24 hours from the moment it opened, so a
+/// session begun at eleven at night is still yours the next morning, and
+/// nobody's day is cut in half by a timezone.
+model StudySession {
+  id           String    @id @default(uuid(7)) @map("session_id") @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  collectionId String    @map("collection_id") @db.Uuid
+  /// Which day of this journey the sitting is: 1 for the first, then up.
+  dayNumber    Int       @default(1) @map("day_number")
+  /// The date it opened, kept for labelling the history only.
+  day          String
+  /// The tier the queue was filtered to, or null for all of them.
+  tier         Int?
+  /// How many words the day's queue held when the sitting began.
+  planned      Int       @default(0)
+  /// How far through that queue they have got.
+  position     Int       @default(0)
+  reviewed     Int       @default(0)
+  /// Got it or easy.
+  held         Int       @default(0)
+  /// Missed or hard.
+  slipped      Int       @default(0)
+  startedAt    DateTime  @default(now()) @map("started_at")
+  endedAt      DateTime? @map("ended_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  collection Collection    @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  words      SessionWord[]
+  attempts   QuizAttempt[]
+
+  @@unique([userId, collectionId, dayNumber])
+  @@index([userId, day])
+  @@map("study_sessions")
+}
+
+/// One word inside one sitting.
+///
+/// The whole queue is written when the sitting opens, not as the learner
+/// works through it. That freezes the order: without it the queue is
+/// recomputed from live mastery on every render, so grading a word to
+/// mastered drops it out mid-session and the next word gets skipped.
+///
+/// It is also what makes a past sitting worth reopening — which words were
+/// in it, how each went, and what moved — and it is the word list a quiz
+/// over that sitting is built from.
+model SessionWord {
+  id            String       @id @default(uuid(7)) @map("session_word_id") @db.Uuid
+  sessionId     String       @map("session_id") @db.Uuid
+  wordId        String       @map("word_id") @db.Uuid
+  /// Place in the queue as frozen at the start of the sitting.
+  position      Int
+  /// Null until the learner reaches it, which is how an abandoned sitting
+  /// stays distinguishable from a short but finished one.
+  grade         ReviewGrade?
+  /// Where the word stood either side of the review, so a past sitting can
+  /// show the movement without recomputing anything.
+  masteryBefore Int?         @map("mastery_before")
+  masteryAfter  Int?         @map("mastery_after")
+  reviewedAt    DateTime?    @map("reviewed_at")
+  createdAt     DateTime     @default(now()) @map("created_at")
+
+  session StudySession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  word    Word         @relation(fields: [wordId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, wordId])
+  @@index([sessionId])
+  @@map("session_words")
+}
+
+/// One question about one word.
+///
+/// Questions belong to the word, not to the learner, so a pool built once
+/// serves everybody. Which of a word's questions you get is chosen per
+/// learner from the ones you have not answered, so sharing the pool is
+/// invisible from the inside.
+model Question {
+  id        String       @id @default(uuid(7)) @map("question_id") @db.Uuid
+  wordId    String       @map("word_id") @db.Uuid
+  kind      QuestionKind @default(COMPLETION)
+  /// The sentence with ___ standing in for the word.
+  stem      String
+  createdAt DateTime     @default(now()) @map("created_at")
+
+  word    Word             @relation(fields: [wordId], references: [id], onDelete: Cascade)
+  options QuestionOption[]
+  answers QuizAnswer[]
+
+  @@index([wordId])
+  @@map("questions")
+}
+
+model QuestionOption {
+  id         String  @id @default(uuid(7)) @map("option_id") @db.Uuid
+  questionId String  @map("question_id") @db.Uuid
+  text       String
+  isCorrect  Boolean @default(false) @map("is_correct")
+  /// Why this option is right, or why it is not. Written when the question
+  /// is made, so marking an answer later costs nothing at all.
+  why        String?
+  /// The order it was generated in; the client shuffles per attempt.
+  position   Int
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@index([questionId])
+  @@map("question_options")
+}
+
+/// One taking of the quiz over one sitting's words. Retaking makes a new
+/// attempt, which is how a learner gets questions they have not seen.
+model QuizAttempt {
+  id        String    @id @default(uuid(7)) @map("attempt_id") @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  sessionId String    @map("session_id") @db.Uuid
+  startedAt DateTime  @default(now()) @map("started_at")
+  endedAt   DateTime? @map("ended_at")
+  correct   Int       @default(0)
+  total     Int       @default(0)
+
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session StudySession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  answers QuizAnswer[]
+
+  @@index([userId])
+  @@index([sessionId])
+  @@map("quiz_attempts")
+}
+
+model QuizAnswer {
+  id         String   @id @default(uuid(7)) @map("answer_id") @db.Uuid
+  attemptId  String   @map("attempt_id") @db.Uuid
+  questionId String   @map("question_id") @db.Uuid
+  /// The options picked. An array because sentence equivalence takes two,
+  /// and because a partly right answer is wrong rather than half right.
+  chosen     String[] @db.Uuid
+  correct    Boolean
+  answeredAt DateTime @default(now()) @map("answered_at")
+
+  attempt  QuizAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question Question    @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, questionId])
+  @@index([questionId])
+  @@map("quiz_answers")
+}
