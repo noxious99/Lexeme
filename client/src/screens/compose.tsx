@@ -11,6 +11,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
+import { api } from '@/lib/api'
 import { hueOf, posOf, sensesOf, type Word } from '@/lib/words'
 import type { Grade } from '@/screens/drill'
 import { hueClass, roleClass } from '@/lib/hue'
@@ -114,7 +115,7 @@ export function Compose({
     try {
       /* The model lives behind the Nest server, which holds the key and
          the prompt. If it is not up, the offline check takes over. */
-      const r = await fetch('/api/compose/check', {
+      const r = await api('/api/compose/check', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ word: card.word, pos: posOf(card), senses: sensesOf(card), sentence: clean }),

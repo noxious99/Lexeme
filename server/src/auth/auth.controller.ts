@@ -11,7 +11,7 @@ import {
 import type { Response } from 'express';
 
 import { CurrentUserId } from './current-user.decorator.js';
-import { SESSION_COOKIE, SESSION_MAX_AGE_MS } from './auth.constants.js';
+import { SESSION_COOKIE, SESSION_MAX_AGE_MS, sessionCookie } from './auth.constants.js';
 import { AuthService, type AccountDto } from './auth.service.js';
 
 type Credentials = { email?: unknown; password?: unknown };
@@ -33,11 +33,8 @@ export class AuthController {
 
   private issue(res: Response, account: AccountDto): AccountDto {
     res.cookie(SESSION_COOKIE, this.auth.token(account.id), {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
+      ...sessionCookie,
       maxAge: SESSION_MAX_AGE_MS,
-      path: '/',
     });
     return account;
   }
@@ -93,7 +90,8 @@ export class AuthController {
   @Post('logout')
   @HttpCode(204)
   logout(@Res({ passthrough: true }) res: Response): void {
-    res.clearCookie(SESSION_COOKIE, { path: '/' });
+    /* the same attributes it was written with, or the browser keeps it */
+    res.clearCookie(SESSION_COOKIE, sessionCookie);
   }
 
   /** Lets the client restore a session on reload. Null when nobody is signed in. */

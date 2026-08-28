@@ -3,6 +3,11 @@ export type Env = {
   JWT_SECRET: string;
   DIRECT_DB_URI?: string;
   PORT?: string;
+  /* Comma-separated origins the deployed client is served from. Required in
+     production: a credentialed request cannot be answered with a wildcard, so
+     an origin that is not listed here is blocked by the browser. */
+  CLIENT_ORIGIN?: string;
+  NODE_ENV?: string;
   /* The sentence checker and the question writer. Optional: without it
      /compose/check answers 503 and the client falls back to its own offline
      check, and the question bank stays at whatever was seeded. */

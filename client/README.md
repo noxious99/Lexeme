@@ -10,6 +10,18 @@ npm run build    # tsc -b && vite build
 npm run lint     # oxlint
 ```
 
+## Where the API is
+
+`lib/api.ts` holds the base URL and the fetch wrapper. Locally it is empty:
+Vite proxies `/api` to the server on :3000, so a relative path is correct and
+the session cookie stays same-origin. A deployed build reads `VITE_API_URL`
+(see `.env.production`) and every request becomes cross-site.
+
+Call the API through `api()` rather than `fetch()`. It sets
+`credentials: 'include'`, which is what makes the browser attach the session
+cookie — and forgetting it does not fail loudly. The request succeeds, arrives
+without a cookie, and the API answers as though nobody is signed in.
+
 ## Where things are
 
 ```

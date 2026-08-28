@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 
+import { api } from '@/lib/api'
 import { nextMastery, type Collection, type Mastery, type Miss, type Root, type Word } from '@/lib/words'
 
 /* ============================================================
@@ -265,10 +266,9 @@ async function writeJourney(
   body: Record<string, unknown>,
 ): Promise<Journey | null> {
   try {
-    const r = await fetch('/api/journey', {
+    const r = await api('/api/journey', {
       method,
       headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
       body: JSON.stringify(body),
     })
     if (!r.ok) return null
@@ -340,10 +340,9 @@ export async function openSession(
   words: string[],
 ): Promise<Session | null> {
   try {
-    const r = await fetch('/api/session', {
+    const r = await api('/api/session', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
       body: JSON.stringify({ collection, tier, words }),
     })
     if (!r.ok) return null
@@ -361,10 +360,9 @@ export async function openSession(
 /** Mark today's queue as worked through. */
 export async function endSession(collection: string): Promise<void> {
   try {
-    const r = await fetch('/api/session/end', {
+    const r = await api('/api/session/end', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
       body: JSON.stringify({ collection }),
     })
     if (r.ok) {
@@ -393,10 +391,9 @@ export async function submitGrade(
   if (isLocalWord(word)) return
 
   try {
-    const r = await fetch('/api/progress', {
+    const r = await api('/api/progress', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
       /* the sitting belongs to the journey, not to the word's collection —
          a word you added is graded inside whatever journey you are on */
       body: JSON.stringify({ word: word.id, grade, tier, collection: fetched.journey?.collection }),
@@ -457,10 +454,9 @@ export async function claimAccount(email: string, password: string): Promise<Aut
 
 async function auth(path: string, body: unknown): Promise<AuthResult> {
   try {
-    const r = await fetch(`/api/auth/${path}`, {
+    const r = await api(`/api/auth/${path}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
       body: JSON.stringify(body),
     })
     if (!r.ok) {
@@ -496,7 +492,7 @@ export const signUp = (email: string, password: string) => auth('register', { em
     A remembered guest deliberately survives this, so the way back in can
     offer their name rather than minting a stranger. */
 export async function signOut(): Promise<void> {
-  await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {})
+  await api('/api/auth/logout', { method: 'POST' }).catch(() => {})
   added = []
   /* drop the words too: their mastery belonged to whoever just left */
   fetched = {
@@ -553,7 +549,7 @@ export type Marked = {
 
 export async function startQuiz(dayNumber: number): Promise<Quiz | { error: string }> {
   try {
-    const r = await fetch(`/api/quiz/${dayNumber}`, { method: 'POST', credentials: 'include' })
+    const r = await api(`/api/quiz/${dayNumber}`, { method: 'POST' })
     if (!r.ok) {
       const said = await r
         .json()
@@ -573,10 +569,9 @@ export async function answerQuestion(
   chosen: string[],
 ): Promise<Marked | null> {
   try {
-    const r = await fetch(`/api/quiz/answer/${attempt}`, {
+    const r = await api(`/api/quiz/answer/${attempt}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
       body: JSON.stringify({ question, chosen }),
     })
     return r.ok ? ((await r.json()) as Marked) : null
@@ -587,7 +582,7 @@ export async function answerQuestion(
 
 export async function finishQuiz(attempt: string): Promise<void> {
   try {
-    await fetch(`/api/quiz/finish/${attempt}`, { method: 'POST', credentials: 'include' })
+    await api(`/api/quiz/finish/${attempt}`, { method: 'POST' })
   } catch {
     /* the attempt stays open; every answer was already recorded */
   }
@@ -626,10 +621,9 @@ export async function addWord(draft: Draft): Promise<AddResult> {
   }
 
   try {
-    const r = await fetch('/api/words', {
+    const r = await api('/api/words', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
       body: JSON.stringify({
         word,
         pos: draft.pos,
@@ -749,10 +743,10 @@ type Bootstrap = {
 /** Fetch the library (and the signed-in account, if the cookie is still good). */
 export async function load(): Promise<void> {
   const [library, account] = await Promise.all([
-    fetch('/api/bootstrap', { credentials: 'include' })
+    api('/api/bootstrap')
       .then((r) => (r.ok ? (r.json() as Promise<Bootstrap>) : null))
       .catch(() => null),
-    fetch('/api/auth/me', { credentials: 'include' })
+    api('/api/auth/me')
       .then((r) => (r.ok ? (r.json() as Promise<Account | null>) : null))
       .catch(() => null),
   ])
@@ -766,7 +760,7 @@ export async function load(): Promise<void> {
 
 /** Re-fetch after signing in or out, so mastery reflects who is asking. */
 export async function reload(): Promise<void> {
-  const library = await fetch('/api/bootstrap', { credentials: 'include' })
+  const library = await api('/api/bootstrap')
     .then((r) => (r.ok ? (r.json() as Promise<Bootstrap>) : null))
     .catch(() => null)
   if (library) hydrate(library)

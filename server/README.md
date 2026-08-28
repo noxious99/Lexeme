@@ -70,6 +70,27 @@ right. Loading is idempotent by stem, so a file can be extended and reloaded.
 subject to the same validation. It is optional: without `GEMINI_API_KEY` the
 bank is simply whatever has been seeded.
 
+## Serving a client on another origin
+
+In development the client comes through the Vite proxy, so it shares this
+server's origin and the session cookie needs no arrangement. Deployed, the two
+are separate origins and three things have to agree — miss one and sign-in
+fails silently, with the API simply answering as though nobody is logged in:
+
+- `CLIENT_ORIGIN` lists the client's exact origin. A request carrying cookies
+  cannot be answered with a wildcard, so this is an allowlist; `localhost:5173`
+  is always on it.
+- `NODE_ENV=production` switches the cookie to `SameSite=None; Secure`. `Lax`
+  is never sent on a cross-site request, and `None` is only honoured together
+  with `Secure` — which is why both ends have to be HTTPS.
+- The client's `VITE_API_URL` points here.
+
+`sessionCookie` in `auth/auth.constants.ts` is the single definition of those
+attributes, and both issuing and clearing read it. A cookie is only removed by
+a `Set-Cookie` carrying the same name, path, `sameSite` and `secure`; get one
+wrong on the way out and the browser keeps the old cookie, so signing out
+appears to work and the next reload signs you back in.
+
 ## Migrations
 
 Neon's pooled endpoint (PgBouncer) blocks the advisory locks Prisma Migrate

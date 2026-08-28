@@ -28,6 +28,7 @@ three ways a freshly learned word actually goes wrong.
 - [Screens](#screens)
 - [Getting started](#getting-started)
 - [Configuration](#configuration)
+- [Deployment](#deployment)
 - [Project layout](#project-layout)
 - [Moonlit, the design system](#moonlit-the-design-system)
 - [Development](#development)
@@ -152,8 +153,10 @@ Server environment, all in `server/.env` — see `.env.example`.
 |---|---|---|
 | `DB_URI` | **yes** | Postgres connection string. The pooled Neon endpoint is fine. |
 | `JWT_SECRET` | **yes** | Signs the session cookie. |
+| `CLIENT_ORIGIN` | in production | Origin(s) the deployed client is served from, comma-separated. The session is a cookie, and a credentialed request cannot be answered with a wildcard — so any origin not listed here is blocked by the browser. `localhost:5173` is always allowed. |
+| `NODE_ENV` | in production | Set to `production` on your host. It also switches the session cookie to `SameSite=None; Secure`, which is what lets a client on its own origin hold a session at all. |
 | `DIRECT_DB_URI` | for migrations | Non-pooled endpoint (drop the `-pooler` suffix). Neon's pooler blocks the advisory locks Prisma Migrate needs. |
-| `PORT` | no | Defaults to `3000`. |
+| `PORT` | no | Defaults to `3000`; your host usually sets it. |
 | `SEED_USER_*` | no | The account `npm run db:seed` creates. |
 | `GEMINI_API_KEY` | no | Enables the sentence checker and lets the quiz bank top itself up. Without it the checker answers 503 and the client falls back to an offline check. |
 | `GEMINI_BASE_URL`, `GEMINI_MODEL` | no | Overrides; defaults are the public endpoint and `gemini-3.5-flash`. |
@@ -161,6 +164,42 @@ Server environment, all in `server/.env` — see `.env.example`.
 The app fails at boot rather than on first request if a required variable is
 missing — a missing secret should stop the process, not surface as a 500 the
 first time somebody tries to log in.
+
+The client takes one variable, in `client/.env`:
+
+| Variable | Required | What it does |
+|---|---|---|
+| `VITE_API_URL` | in production | Absolute origin of the API, no trailing slash. Empty locally, where Vite proxies `/api` to the server and a relative path is correct. |
+
+`client/.env.production` already points at the deployed API, so `npm run build`
+produces a deployable bundle with no further setup. A `VITE_API_URL` set in your
+hosting platform overrides it.
+
+## Deployment
+
+The two halves deploy separately: the API anywhere that runs Node, the client as
+static files anywhere at all.
+
+The live API is at **`https://lexeme-rolz.onrender.com`** ([health
+check](https://lexeme-rolz.onrender.com/api/health/db)).
+
+**API** — build `npm run build`, start `npm run start:prod`, and set `DB_URI`,
+`JWT_SECRET`, `NODE_ENV=production` and `CLIENT_ORIGIN`. Run `npm run db:deploy`
+once against the database, then `db:seed` and `questions:seed`.
+
+**Client** — build `npm run build` and serve `dist/`.
+
+Once the two are on different origins the session becomes a cross-site cookie,
+and three things have to agree or sign-in fails in a way that looks like nothing
+happened at all:
+
+1. `CLIENT_ORIGIN` on the API names the exact origin the client is served from,
+   scheme included
+2. `NODE_ENV=production` on the API, so the cookie is `SameSite=None; Secure`
+3. `VITE_API_URL` in the client build points at the API
+
+Both ends must be HTTPS: a `Secure` cookie is not stored over plain HTTP, so a
+client served over HTTP can never hold a session.
 
 ## Project layout
 
