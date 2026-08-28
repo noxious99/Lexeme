@@ -73,7 +73,7 @@
     --hue: var(--accent);
 
     /* ---- bloom ----
-       1 here, 0 in every other lexe palette. Components multiply
+       1 here, 0 in every other lexe.me palette. Components multiply
        their glow by it, so killing the bloom is one line and never
        leaves a stray shadow behind. */
     --bloom: 1;

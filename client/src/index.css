@@ -90,7 +90,7 @@
     --muted-foreground: var(--fg-muted);
     --accent-foreground: var(--accent-fg);
 
-    /* nothing in lexe turns red. A miss is lamplight, same as merely due. */
+    /* nothing in lexe.me turns red. A miss is lamplight, same as merely due. */
     --destructive: var(--h-orpiment);
 
     --border: var(--hairline);

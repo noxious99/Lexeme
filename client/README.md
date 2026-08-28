@@ -1,32 +1,54 @@
-# React + TypeScript + Vite
+# lexe.me — client
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Vite + React + TypeScript, Tailwind v4, shadcn/ui. Mobile-first: one column
+that stops growing on a wide screen rather than turning into a desktop app.
 
-Currently, two official plugins are available:
-
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```sh
+npm install
+npm run dev      # http://localhost:5173
+npm run build    # tsc -b && vite build
+npm run lint     # oxlint
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+## Where things are
+
+```
+src/
+  styles/moonlit.css   the design system, standalone and portable
+  index.css            Tailwind + fonts, and the shadcn ↔ Moonlit bridge
+  lib/words.ts         types and every query over a list of words
+  lib/store.ts         what the app is holding; hydrated from the API
+  lib/hue.ts           the ambient-hue class map
+  components/ui/       shadcn primitives
+  components/lexeme/   the components whose point is the size and hue language
+  screens/             auth, home, today, drill, compose, quiz, you
+```
+
+## Two things worth knowing before editing
+
+**The ambient hue.** Put `hueClass(hue)` on the outermost element that belongs
+to a tier. Everything under it reads `text-hue`, `tint-hue`, `edge-hue`,
+`glow-hue`, `lit-hue` and stays hue-agnostic. This is what keeps six pigments
+from becoming six copies of every component. Adding a new derived utility means
+adding it to `moonlit.css` **and** to the `classGroups` in `lib/utils.ts` —
+tailwind-merge has to know it collides with Tailwind's own colour utilities, or
+`cn()` keeps both and the emit order decides which wins.
+
+**Queries take the list.** Nothing in `lib/words.ts` closes over data. Pass the
+array in, so the same functions serve API words and locally added ones alike.
+
+## State
+
+`lib/store.ts` is a `useSyncExternalStore` snapshot, hydrated from
+`GET /api/bootstrap` on load. The store itself holds no durable state: the
+server is the record, and a reload re-reads it. That is what lets a journey and
+a half-finished sitting survive a refresh, and why grading posts before it
+updates the snapshot rather than after.
+
+Two different credentials are involved, which is worth keeping straight:
+
+- the **session** is an httpOnly cookie the browser sends on its own, so no
+  token is ever in reach of the page
+- a **guest resume token** is kept in `localStorage`, and only so that a guest
+  who closes the tab is offered their account back instead of silently
+  becoming a new one. Signing out forgets it.

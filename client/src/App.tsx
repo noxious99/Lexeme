@@ -4,11 +4,23 @@ import { useMemo, useState } from 'react'
 import { AppShell } from '@/components/lexeme/app-shell'
 import { BottomNav, type Screen } from '@/components/lexeme/bottom-nav'
 import { Button } from '@/components/ui/button'
-import { useStore } from '@/lib/store'
+import {
+  endSession,
+  openSession,
+  startJourney,
+  submitGrade,
+  useStore,
+  useLiveSession,
+  useGiven,
+  useQueue,
+  usePreviousSession,
+} from '@/lib/store'
 import { DEFAULT_DAILY, type Tier, dailyIn, dayOf } from '@/lib/words'
+import { Auth } from '@/screens/auth'
 import { Compose } from '@/screens/compose'
 import { Drill, type Grade, type Written } from '@/screens/drill'
 import { Home } from '@/screens/home'
+import { QuizScreen } from '@/screens/quiz'
 import { Today } from '@/screens/today'
 import { You } from '@/screens/you'
 
@@ -49,52 +61,100 @@ function Notice({
 export default function App() {
   /* everything the app is holding: whatever the API returned, plus any
      words added on You */
-  const { words, collections, roots, misses, loaded } = useStore()
+  const { account, journey, words, collections, roots, misses, loaded } = useStore()
+  /* The sitting still inside its 24 hours. A lapsed one never resumes: the
+     queue it counted against no longer exists. */
+  const session = useLiveSession()
+  /* the sitting before the live one, so Today can say what was left behind */
+  const previous = usePreviousSession()
 
   const [screen, setScreen] = useState<Screen>('home')
+  /* the sitting a quiz is running over; null when no quiz is open */
+  const [quizDay, setQuizDay] = useState<number | null>(null)
 
-  /* the journey. startedAt is what makes "day 3" mean anything — it counts
-     from the day this collection was picked up, not from a global epoch. */
-  const [collection, setCollection] = useState<number | null>(null)
-  const [startedAt, setStartedAt] = useState<Date | null>(null)
-  const [daily, setDaily] = useState(DEFAULT_DAILY)
+  /* The journey lives on the server, so a reload lands you back where you
+     were rather than on "you haven't started a collection yet". */
+  const collection = journey?.collection ?? null
+  const daily = journey?.daily ?? DEFAULT_DAILY
+  const startedAt = journey ? new Date(journey.startedAt) : null
 
-  /* the session */
-  const [tier, setTier] = useState<Tier | null>(null)
-  const [index, setIndex] = useState(0)
+  /* The session owns the tier and the position, and it is dated — which is
+     what makes a reload resume today and a new day start fresh. */
+  const tier = (session?.tier ?? null) as Tier | null
   const [mine, setMine] = useState<Written | null>(null)
   const [composing, setComposing] = useState(false)
 
-  const queue = useMemo(
-    () => (collection === null ? [] : dailyIn(words, collection, tier, daily)),
-    [words, collection, tier, daily],
+  /* The sitting's frozen queue when one is open, otherwise what the day
+     would hold if you started now. Walking the frozen copy is what stops a
+     word being skipped when the one before it reaches mastered. */
+  const frozen = useQueue()
+  const given = useGiven()
+  /* Where the learner is looking, when that is not where they had got to.
+     Progress stays at the furthest point reached, so stepping back to
+     re-read a card does not undo the day. */
+  const [looking, setLooking] = useState<number | null>(null)
+  /* What a session is drawn from: the collection you are on, plus your own
+     words — so a word you added is practised inside whatever journey you
+     are running rather than waiting for a journey of its own. */
+  const studySet = useMemo(
+    () =>
+      collection === null
+        ? []
+        : [collection, ...collections.filter((c) => c.own).map((c) => c.id)],
+    [collection, collections],
   )
 
-  const card = queue.length ? queue[index % queue.length] : undefined
-  const position = queue.length ? index % queue.length : 0
+  const queue = useMemo(
+    () =>
+      session && frozen.length
+        ? frozen
+        : collection === null
+          ? []
+          : dailyIn(words, collection, tier, daily),
+    [session, frozen, words, collection, tier, daily],
+  )
 
-  function begin(id: number) {
-    /* continuing an existing journey must not reset its day count */
-    if (id !== collection) setStartedAt(new Date())
-    setCollection(id)
-    setTier(null)
-    setIndex(0)
+  /* where the drill had got to, kept on today's sitting so it survives a
+     reload but never leaks into tomorrow */
+  const reached = queue.length ? Math.min(session?.position ?? 0, queue.length - 1) : 0
+  const position = looking ?? reached
+  const card = queue.length ? queue[position] : undefined
+  const done = Boolean(session && queue.length > 0 && session.position >= queue.length)
+
+  function begin(id: string, rate: number) {
+    /* startJourney keeps the day count when reopening the same collection */
+    void startJourney(id, rate)
     setMine(null)
     setScreen('today')
   }
 
   function startSession(chosen: Tier | null) {
-    setTier(chosen)
-    setIndex(0)
     setMine(null)
+    setLooking(null)
+    if (collection) {
+      /* hand over the queue itself; the server keeps the order so grading
+         a word to mastered cannot reindex what is still to come */
+      const queued = dailyIn(words, studySet, chosen, daily).map((w) => w.id)
+      void openSession(collection, chosen, queued)
+    }
     setScreen('drill')
   }
 
-  function advance(_grade: Grade) {
-    /* the grade is what the scheduler will eventually consume; for now
-       it only decides that this word is done being looked at */
+  function advance(grade: Grade) {
     setMine(null)
-    setIndex((i) => i + 1)
+    if (!card) return
+    /* re-grading an earlier card corrects it and returns you to where you
+       were, rather than walking the rest of the sitting again */
+    if (looking !== null) {
+      void submitGrade(card, grade, tier)
+      setLooking(looking + 1 <= reached ? looking + 1 : null)
+      return
+    }
+    /* One call records the grade, moves the word's mastery and advances
+       the sitting — so the tally can never claim more than was reviewed. */
+    void submitGrade(card, grade, tier).then(() => {
+      if (collection && position + 1 >= queue.length) void endSession(collection)
+    })
   }
 
   const pickFirst = (
@@ -123,26 +183,49 @@ export default function App() {
     />
   )
 
+  /* Nothing else exists until somebody is signed in — as a guest or
+     otherwise — so this is a gate rather than a route. */
+  if (!account) {
+    return (
+      <AppShell>
+        <Auth />
+      </AppShell>
+    )
+  }
+
+  /* The quiz takes the whole screen and hides the nav: it is a sitting of
+     its own, and a stray tap on Words mid-question loses your place. */
+  if (quizDay !== null) {
+    return (
+      <AppShell>
+        <QuizScreen dayNumber={quizDay} onLeave={() => setQuizDay(null)} />
+      </AppShell>
+    )
+  }
+
   return (
     <AppShell nav={<BottomNav screen={screen} onNavigate={setScreen} />}>
       <div key={screen} className="fade">
         {screen === 'home' &&
-          (collections.length === 0 ? (
+          (collections.filter((c) => !c.own).length === 0 ? (
             noData
           ) : (
             <Home
               words={words}
-              collections={collections}
+              /* your own list is a place words live, not a journey to start */
+              collections={collections.filter((c) => !c.own)}
               active={collection}
               daily={daily}
               startedAt={startedAt}
-              onDaily={setDaily}
+              /* only meaningful for the journey already in progress; an
+                 uncommitted card keeps its rate locally until you start it */
+              onDaily={(n) => void startJourney(collection ?? '', n)}
               onStart={begin}
             />
           ))}
 
         {screen === 'today' &&
-          (collections.length === 0 ? (
+          (collections.filter((c) => !c.own).length === 0 ? (
             noData
           ) : collection === null || !startedAt ? (
             pickFirst
@@ -153,15 +236,24 @@ export default function App() {
               roots={roots}
               misses={misses}
               collection={collection}
+              studySet={studySet}
               daily={daily}
               startedAt={startedAt}
+              session={session}
+              previous={previous}
               onStart={startSession}
+              onQuiz={() => session && setQuizDay(session.dayNumber)}
             />
           ))}
 
         {screen === 'drill' &&
           (collection === null ? (
             pickFirst
+          ) : done ? (
+            <Notice
+              title="Today's words are done."
+              body="Come back tomorrow and the next set will be waiting. Anything you missed comes back first."
+            />
           ) : card ? (
             <Drill
               key={card.word}
@@ -173,6 +265,11 @@ export default function App() {
               onLeave={() => setScreen('today')}
               onCompose={() => setComposing(true)}
               onNext={advance}
+              given={card ? given[card.id] : undefined}
+              canGoBack={position > 0}
+              onBack={() => setLooking(Math.max(0, position - 1))}
+              onResume={looking !== null ? () => setLooking(null) : undefined}
+              behind={looking !== null ? reached - position : 0}
             />
           ) : (
             <Notice
@@ -181,7 +278,9 @@ export default function App() {
             />
           ))}
 
-        {screen === 'you' && <You day={startedAt ? dayOf(startedAt) : null} />}
+        {screen === 'you' && (
+          <You day={startedAt ? dayOf(startedAt) : null} onQuiz={setQuizDay} />
+        )}
       </div>
 
       {card && (
