@@ -1,0 +1,86 @@
+# lexe.me — server
+
+NestJS + Prisma over Postgres (Neon). Everything is served under `/api`, which
+is the single prefix the client's Vite dev proxy forwards.
+
+```sh
+cp .env.example .env   # fill in DB_URI and JWT_SECRET
+npm install            # runs prisma generate
+npm run db:deploy      # apply migrations
+npm run db:seed        # the shared collection and its words
+npm run questions:seed # the quiz question bank
+npm run start:dev      # http://localhost:3000
+```
+
+## What the pieces do
+
+```
+src/
+  auth/      email + password, guest accounts, the session cookie
+  library/   collections and words, scoped to what the caller may see
+  study/     the journey, the 24-hour sitting, and grading
+  quiz/      building a quiz over a sitting's words, and marking it
+  compose/   the sentence checker (Gemini, optional)
+  health/    GET /api/health/db
+  config/    boot-time environment validation
+```
+
+## Two ideas the schema rests on
+
+**A sitting lasts 24 hours, not a calendar day.** It is a day of the learner's
+journey, so someone who starts at 11pm is not handed a second sitting an hour
+later. `StudySession` carries `dayNumber` (which day of *this* journey) as well
+as `day` (the date, for labelling only).
+
+**A sitting's queue is frozen.** `SessionWord` records the words as they were
+when the sitting opened, with the position they had. Recomputing the queue from
+live mastery would drop a word the moment you graded it and reindex everything
+after it, which is how you end up skipping words you never saw.
+
+## Questions belong to the word, not to the learner
+
+The expensive part of a quiz is writing it, so it is written once per word and
+shared by everyone who studies that word. Nothing calls a model at answer time:
+each option carries its own explanation, written when the question was, so
+marking is a set comparison and a lookup.
+
+Two ways to fill the bank:
+
+```sh
+npm run questions:todo 24   # next 24 words with no questions, plus their glosses
+npm run questions:seed      # validate and load prisma/questions/*.csv
+```
+
+`prisma/questions/*.csv` is one row per question, pipe-delimited so sentences
+need no quoting:
+
+```
+word|kind|stem|options
+```
+
+`options` is a `;`-separated list of `text^why`, and `*` marks a correct one.
+`C` takes four options with one correct, `E` six with two. The loader applies
+the same checks the generated questions face — a correct option must start with
+the headword's root, the stem must not contain the word, no duplicate options,
+every option needs a `why` — and refuses anything that fails. A bad item is
+worse than a missing one, because the learner is then marked wrong for being
+right. Loading is idempotent by stem, so a file can be extended and reloaded.
+
+`QuestionWriterService` writes them with Gemini when a word's pool runs short,
+subject to the same validation. It is optional: without `GEMINI_API_KEY` the
+bank is simply whatever has been seeded.
+
+## Migrations
+
+Neon's pooled endpoint (PgBouncer) blocks the advisory locks Prisma Migrate
+needs, so `DIRECT_DB_URI` should point at the non-pooled endpoint — the same
+URL without the `-pooler` suffix. Runtime uses `DB_URI`; only migrations need
+the direct one.
+
+## Checks
+
+```sh
+npm run lint     # oxlint over src/ and prisma/
+npm test         # vitest, unit tests over the pure logic
+npm run build    # nest build
+```
