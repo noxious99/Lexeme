@@ -29,19 +29,23 @@ export const SOURCE_NAME: Record<Source, string> = {
 
 /** A list you can start a journey with. Words belong to exactly one. */
 export type Collection = {
-  id: number
+  id: string
   name: string
   hue: Hue
   /** words a day this collection serves once it is the active one */
   daily: number
   blurb: string
+  /** true for your own reading list, false for a shared one */
+  own: boolean
 }
 
 export type Morph = { m: string; g: string }
 
 export type Word = {
+  /** the server's id, needed to record a grade against it */
+  id: string
   word: string
-  collection: number
+  collection: string
   /** position in the collection's own importance order; 0 if unranked */
   rank: number
   tier: Tier
@@ -112,14 +116,24 @@ export const posOf = (w: Word) =>
 
 /* ---------- a list of words ---------- */
 
-export const wordsIn = (words: Word[], collection: number) =>
-  words.filter((w) => w.collection === collection)
+/**
+ * The words a query works over.
+ *
+ * Takes one collection or several, because a journey's study set is the
+ * collection you are on **plus your own words** — a word you added from
+ * your reading should be practised alongside the curated list, not
+ * stranded in a collection you never start.
+ */
+export const wordsIn = (words: Word[], collection: string | string[]) => {
+  const ids = new Set(Array.isArray(collection) ? collection : [collection])
+  return words.filter((w) => ids.has(w.collection))
+}
 
 /** Anything not yet mastered is what a session is drawn from, in the
     collection's own importance order. Words you added yourself have no
     rank, so they sort to the front — which is right: you added them
     because you wanted them. */
-export const dueIn = (words: Word[], collection: number, tier: Tier | null = null) =>
+export const dueIn = (words: Word[], collection: string | string[], tier: Tier | null = null) =>
   wordsIn(words, collection)
     .filter((w) => w.mastery < 3 && (tier === null || w.tier === tier))
     .sort((a, b) => a.rank - b.rank)
@@ -127,7 +141,7 @@ export const dueIn = (words: Word[], collection: number, tier: Tier | null = nul
 /** Today's words: the day's allowance, off the top of the due list. */
 export const dailyIn = (
   words: Word[],
-  collection: number,
+  collection: string | string[],
   tier: Tier | null = null,
   size: number = DEFAULT_DAILY,
 ) => dueIn(words, collection, tier).slice(0, size)
@@ -136,7 +150,7 @@ export const dailyIn = (
     started, plus what is queued for today. Not the whole collection. */
 export const carrying = (
   words: Word[],
-  collection: number,
+  collection: string | string[],
   tier: Tier | null = null,
   size?: number,
 ) => {
@@ -151,7 +165,7 @@ export const carrying = (
 export const countAtLevel = (
   words: Word[],
   level: number,
-  collection: number,
+  collection: string | string[],
   tier: Tier | null = null,
   size?: number,
 ) => carrying(words, collection, tier, size).filter((w) => w.mastery === level).length
@@ -160,11 +174,11 @@ export const findWord = (words: Word[], word: string) =>
   words.find((w) => w.word.toLowerCase() === word.toLowerCase())
 
 /** Which tiers a collection actually contains, for the filter strip. */
-export const tiersIn = (words: Word[], collection: number) =>
+export const tiersIn = (words: Word[], collection: string | string[]) =>
   TIERS.filter((t) => wordsIn(words, collection).some((w) => w.tier === t.tier))
 
 /** What a collection is made of, by tier — the stripe on a Home card. */
-export const tierMixIn = (words: Word[], collection: number) =>
+export const tierMixIn = (words: Word[], collection: string | string[]) =>
   TIERS.map((t) => ({
     ...t,
     count: wordsIn(words, collection).filter((w) => w.tier === t.tier).length,
@@ -199,7 +213,7 @@ export const progressOf = (all: Word[], perDay: number): Progress => {
   }
 }
 
-export const progressIn = (words: Word[], collection: number, size = DEFAULT_DAILY): Progress =>
+export const progressIn = (words: Word[], collection: string, size = DEFAULT_DAILY): Progress =>
   progressOf(wordsIn(words, collection), size)
 
 /* ---------- the calendar ----------
@@ -214,6 +228,26 @@ export const dayOf = (startedAt: Date, now: Date = new Date()) =>
 
 export const dateLine = (now: Date = new Date()) =>
   now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
+
+/** YYYY-MM-DD in the learner's own timezone. A sitting belongs to the day
+    they lived through, which is not always the server's UTC one. */
+export const localDay = (now: Date = new Date()) =>
+  `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+
+/** How a grade moves a word along; mirrors the server so the wall can
+    update without waiting for the round trip. */
+export const nextMastery = (current: Mastery, grade: 'miss' | 'hard' | 'good' | 'easy'): Mastery => {
+  switch (grade) {
+    case 'miss':
+      return 1
+    case 'hard':
+      return Math.max(1, current) as Mastery
+    case 'good':
+      return Math.min(3, current + 1) as Mastery
+    case 'easy':
+      return Math.min(3, current + 2) as Mastery
+  }
+}
 
 /** ~27 seconds a word, which is what the drill actually takes. */
 export const minutesFor = (words: number) => Math.max(1, Math.round(words * 0.45))
