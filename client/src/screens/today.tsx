@@ -158,9 +158,9 @@ export function Today({
                   /* what it set out to do, against what it got through */
                   const total = Math.max(s.planned, s.reviewed)
                   const left = Math.max(0, total - s.reviewed)
-                  /* only a sitting that saved its queue can be walked again;
-                     one that did not is still shown, just not offered */
-                  const canReopen = (s.queued ?? s.planned) > s.reviewed
+                  /* a sitting that never froze a queue never really started,
+                     so it is offered as a start rather than a continuation */
+                  const unstarted = (s.queued ?? s.planned) === 0
                   return (
                     <li
                       key={s.dayNumber}
@@ -185,21 +185,16 @@ export function Today({
                           />
                         </div>
                       </div>
-                      {left > 0 && canReopen ? (
+                      {left > 0 ? (
                         <Button
                           onClick={() => onResume(s.dayNumber)}
                           className="press bg-raised text-fg border-control h-auto shrink-0 rounded-full border px-3 py-1.5 text-[11.5px] font-medium"
                         >
-                          {left} left
+                          {unstarted ? 'Start' : `${left} left`}
                         </Button>
                       ) : (
-                        <span
-                          className={cn(
-                            'font-data shrink-0 text-[10.5px] uppercase tracking-[0.12em]',
-                            left > 0 ? 'text-fg-faint' : 'text-know lit-know',
-                          )}
-                        >
-                          {left > 0 ? `${left} missed` : 'Done'}
+                        <span className="font-data text-know lit-know shrink-0 text-[10.5px] uppercase tracking-[0.12em]">
+                          Done
                         </span>
                       )}
                     </li>

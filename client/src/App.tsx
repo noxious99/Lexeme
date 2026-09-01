@@ -16,6 +16,7 @@ import {
   useQueue,
   usePastSessions,
   resumeSession,
+  startPastSession,
   useResumed,
   useServed,
   useResumedGiven,
@@ -192,11 +193,23 @@ export default function App() {
     })
   }
 
-  /* Opens an earlier sitting to finish off, and drops straight into it. */
+  /* Opens an earlier sitting to finish off, and drops straight into it.
+     One that never froze a queue is given the next unmet words first —
+     it never really started, so there is nothing else to open it on. */
   function resume(day: number) {
     setMine(null)
     setLooking(null)
-    void resumeSession(day).then((ok) => ok && setScreen('drill'))
+    const sitting = past.find((s) => s.dayNumber === day)
+    const opened =
+      sitting && (sitting.queued ?? sitting.planned) === 0 && collection
+        ? startPastSession(
+            day,
+            collection,
+            sitting.tier,
+            dayWords(words, studySet, sitting.tier as Tier | null, daily, served).map((w) => w.id),
+          )
+        : resumeSession(day)
+    void opened.then((ok) => ok && setScreen('drill'))
   }
 
   function closeResumed() {

@@ -69,8 +69,14 @@ export class StudyService {
     collectionId: string,
     tier: number | null,
     wordIds: string[],
+    /** An earlier day being given the queue it never saved. A sitting with
+        no frozen words never really started — there is nothing in it to go
+        back to — so it is filled now rather than left as a dead entry. */
+    dayNumber?: number,
   ): Promise<SessionDto> {
-    const live = await this.ensureSession(userId, collectionId, tier);
+    const live = dayNumber
+      ? await this.sessionOf(userId, dayNumber)
+      : await this.ensureSession(userId, collectionId, tier);
 
     /* The queue is written once and then left alone. Recomputing it from
        live mastery would drop a word the moment it reaches mastered, which
@@ -84,9 +90,32 @@ export class StudyService {
     }
 
     const planned = await this.prisma.sessionWord.count({ where: { sessionId: live.id } });
+
+    /* A sitting that had no queue may still carry a tally, from a grade
+       recorded against it before one was frozen. Those counts have no rows
+       behind them, so once it is given a queue they are recomputed from
+       what is actually graded in it — otherwise it would open claiming
+       progress that nothing in the sitting can show. */
+    const filled = already === 0 && planned > 0;
+    const graded = filled
+      ? await this.prisma.sessionWord.findMany({
+          where: { sessionId: live.id, grade: { not: null } },
+          select: { grade: true },
+        })
+      : [];
+    const tally = filled
+      ? {
+          reviewed: graded.length,
+          position: graded.length,
+          held: graded.filter((g) => isHeld(fromEnumGrade(g.grade)!)).length,
+          slipped: graded.filter((g) => !isHeld(fromEnumGrade(g.grade)!)).length,
+          endedAt: null,
+        }
+      : {};
+
     const row = await this.prisma.studySession.update({
       where: { id: live.id },
-      data: { tier, planned },
+      data: { tier, planned, ...tally },
     });
     return StudyService.toSession(row);
   }

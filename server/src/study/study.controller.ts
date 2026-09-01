@@ -49,6 +49,8 @@ export class StudyController {
       StudyController.text(body.collection, 'collection'),
       StudyController.tier(body.tier),
       words,
+      /* set when an earlier day is being given the queue it never saved */
+      StudyController.day(body.day),
     );
   }
 

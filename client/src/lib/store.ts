@@ -469,6 +469,34 @@ export async function resumeSession(dayNumber: number): Promise<boolean> {
   }
 }
 
+/**
+ * Gives an earlier sitting the queue it never saved, then opens it.
+ *
+ * A sitting with no frozen words never really started — the words it meant
+ * to show were not recorded anywhere — so there is nothing to resume. It is
+ * handed the next words the learner has not met and becomes a real sitting,
+ * which is what it was always supposed to be.
+ */
+export async function startPastSession(
+  dayNumber: number,
+  collection: string,
+  tier: number | null,
+  words: string[],
+): Promise<boolean> {
+  try {
+    const r = await api('/api/session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ collection, tier, words, day: dayNumber }),
+    })
+    if (!r.ok) return false
+    putSession((await r.json()) as Session)
+    return resumeSession(dayNumber)
+  } catch {
+    return false
+  }
+}
+
 /** Leaves the earlier sitting and goes back to the day in hand. */
 export function leaveResumed() {
   fetched = { ...fetched, resumed: null }
