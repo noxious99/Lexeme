@@ -1,8 +1,8 @@
 import type * as React from 'react'
 import { useState } from 'react'
-import { ChevronDown } from 'lucide-react'
 
 import { Eyebrow } from '@/components/lexeme/eyebrow'
+import { PastSittings } from '@/components/lexeme/past-sittings'
 import { TierFilter } from '@/components/lexeme/tier-filter'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -54,6 +54,7 @@ export function Today({
   served,
   past,
   onResume,
+  onQuizDay,
   onStart,
   onQuiz,
 }: {
@@ -76,6 +77,8 @@ export function Today({
   past: Session[]
   /** open an earlier sitting to finish it off */
   onResume: (day: number) => void
+  /** sit the quiz over an earlier sitting's words */
+  onQuizDay: (day: number) => void
   onStart: (tier: Tier | null) => void
   /** open the quiz over this sitting's words */
   onQuiz: () => void
@@ -83,9 +86,6 @@ export function Today({
   /* start on the tier today's sitting is using, so the screen matches what
      the button is about to continue */
   const [tier, setTier] = useState<Tier | null>((session?.tier ?? null) as Tier | null)
-  /* collapsed by default — the day in hand is what Today is for */
-  const [openPast, setOpenPast] = useState(false)
-  const unfinishedCount = past.filter((s) => s.reviewed < s.planned).length
 
   const active = collections.find((c) => c.id === collection)
   const wall = carrying(words, studySet, tier, daily, served)
@@ -122,89 +122,7 @@ export function Today({
         </p>
       </header>
 
-      {/* The days behind this one.
-
-          A journey moves on whether or not a day was finished, so this is
-          both the record and the only way back into one that was left
-          part-way. Collapsed by default: it is a door, not the day's work. */}
-      {past.length > 0 && (
-        <div className="px-5 pt-3.5">
-          <div className="hue-orpiment tint-hue edge-hue overflow-hidden rounded-2xl border">
-            <button
-              type="button"
-              onClick={() => setOpenPast((o) => !o)}
-              aria-expanded={openPast}
-              className="tap flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left"
-            >
-              <span className="font-data text-hue lit-hue text-[10.5px] uppercase tracking-[0.14em]">
-                Previous
-              </span>
-              <span className="text-fg-2 flex-1 text-[11.5px]">
-                {unfinishedCount > 0
-                  ? `${unfinishedCount} day${unfinishedCount === 1 ? '' : 's'} left part-way`
-                  : `${past.length} day${past.length === 1 ? '' : 's'} behind you`}
-              </span>
-              <ChevronDown
-                className={cn(
-                  'text-fg-muted size-4 shrink-0 transition-transform duration-300',
-                  openPast && 'rotate-180',
-                )}
-              />
-            </button>
-
-            {openPast && (
-              <ul className="fade border-hairline border-t">
-                {past.map((s) => {
-                  /* what it set out to do, against what it got through */
-                  const total = Math.max(s.planned, s.reviewed)
-                  const left = Math.max(0, total - s.reviewed)
-                  /* a sitting that never froze a queue never really started,
-                     so it is offered as a start rather than a continuation */
-                  const unstarted = (s.queued ?? s.planned) === 0
-                  return (
-                    <li
-                      key={s.dayNumber}
-                      className="border-hairline flex items-center gap-3 border-b px-3.5 py-2.5 last:border-b-0"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="text-fg text-[12.5px] font-medium">
-                          Day {s.dayNumber}
-                          <span className="text-fg-muted font-data ml-2 text-[10.5px]">
-                            {s.reviewed} of {total}
-                          </span>
-                        </p>
-                        <div className="bg-sunken mt-1.5 h-1 overflow-hidden rounded-full">
-                          <div
-                            className={cn(
-                              'h-full rounded-full transition-[width] duration-500',
-                              left === 0 ? 'bg-know glow-know' : 'bg-hue glow-hue',
-                            )}
-                            style={{
-                              width: `${total ? (s.reviewed / total) * 100 : 0}%`,
-                            }}
-                          />
-                        </div>
-                      </div>
-                      {left > 0 ? (
-                        <Button
-                          onClick={() => onResume(s.dayNumber)}
-                          className="press bg-raised text-fg border-control h-auto shrink-0 rounded-full border px-3 py-1.5 text-[11.5px] font-medium"
-                        >
-                          {unstarted ? 'Start' : `${left} left`}
-                        </Button>
-                      ) : (
-                        <span className="font-data text-know lit-know shrink-0 text-[10.5px] uppercase tracking-[0.12em]">
-                          Done
-                        </span>
-                      )}
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-          </div>
-        </div>
-      )}
+      <PastSittings sessions={past} onResume={onResume} onQuiz={onQuizDay} />
 
       <div className="pt-[18px]">
         <TierFilter words={words} collection={studySet} tier={tier} onChange={setTier} />

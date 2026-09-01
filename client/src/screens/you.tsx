@@ -27,6 +27,7 @@ import {
   type Word,
   type Collection,
   collectionOf,
+  dateLabel,
   hueOf,
   progressOf,
 } from '@/lib/words'
@@ -455,14 +456,6 @@ function AddWord() {
    down at all, not on finishing — a five-word evening still counts, and a
    tracker that punishes a short day teaches people to skip it. */
 /** The date the sitting opened, for the row's subtitle. */
-function dateLabel(day: string): string {
-  const [y, m, d] = day.split('-').map(Number)
-  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-  })
-}
-
 /** Consecutive days of the journey actually sat, counting back from the
     latest. A sitting opened but never reviewed in does not count, and the
     live one not being finished yet must not break a run still alive. */

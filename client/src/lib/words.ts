@@ -276,6 +276,16 @@ export const dateLine = (now: Date = new Date()) =>
 
 /** YYYY-MM-DD in the learner's own timezone. A sitting belongs to the day
     they lived through, which is not always the server's UTC one. */
+/** A sitting's date, short: "28 Aug". Stored as a plain ISO day, so it is
+    read back in UTC — parsing it locally would shift it by a timezone. */
+export const dateLabel = (day: string): string => {
+  const [y, m, d] = day.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+  })
+}
+
 export const localDay = (now: Date = new Date()) =>
   `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 

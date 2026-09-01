@@ -304,6 +304,7 @@ export default function App() {
               served={served}
               past={past}
               onResume={resume}
+              onQuizDay={setQuizDay}
               onStart={startSession}
               onQuiz={() => session && setQuizDay(session.dayNumber)}
             />
