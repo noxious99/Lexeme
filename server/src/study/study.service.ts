@@ -174,8 +174,16 @@ export class StudyService {
       where: { userId },
       orderBy: [{ startedAt: 'desc' }],
       take: HISTORY_DAYS,
+      include: { _count: { select: { words: true } } },
     });
-    return rows.map(StudyService.toSession);
+    /* `planned` is a stored column and can drift from the queue it claims to
+       count — an older sitting may say 24 while having frozen nothing at all.
+       Reporting the real count is what stops the client offering to finish a
+       sitting that has no words to finish. */
+    return rows.map((row) => ({
+      ...StudyService.toSession(row),
+      planned: row._count.words,
+    }));
   }
 
   /**

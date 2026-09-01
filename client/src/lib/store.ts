@@ -234,13 +234,14 @@ export function useLiveSession(): Session | null {
 }
 
 /**
- * Earlier sittings with words still unanswered, newest first.
+ * The sittings behind the one in hand, newest first — finished or not.
  *
- * A journey moves on whether or not a day was finished, so this is the
- * only way back to what was left — which is why an unfinished sitting is
- * surfaced rather than quietly written off.
+ * A journey moves on whether or not a day was completed, so this is both
+ * the record of what happened and the only way back into a day that was
+ * left part-way. Sittings that never froze a queue are left out: there is
+ * nothing in them to show and nothing to reopen.
  */
-export function useUnfinishedSessions(): Session[] {
+export function usePastSessions(): Session[] {
   const { sessions, journey } = useStore()
   const now = useNow()
   if (!journey) return []
@@ -248,7 +249,9 @@ export function useUnfinishedSessions(): Session[] {
      mixing two of them would offer to finish a day that is not this one's */
   const mine = sessions.filter((s) => s.collection === journey.collection)
   const live = mine.find((s) => Date.parse(s.endsAt) > now)
-  return mine.filter((s) => s !== live && s.reviewed < s.planned)
+  return mine
+    .filter((s) => s !== live && s.planned > 0)
+    .sort((a, b) => b.dayNumber - a.dayNumber)
 }
 
 /** The earlier sitting currently being finished off, if any. */

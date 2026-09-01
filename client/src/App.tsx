@@ -14,7 +14,7 @@ import {
   useLiveSession,
   useGiven,
   useQueue,
-  useUnfinishedSessions,
+  usePastSessions,
   resumeSession,
   useResumed,
   useResumedGiven,
@@ -76,8 +76,8 @@ export default function App() {
   const resumed = useResumed()
   const resumedQueue = useResumedQueue()
   const resumedGiven = useResumedGiven()
-  /* earlier days with words still unanswered, offered on Today */
-  const unfinished = useUnfinishedSessions()
+  /* the days behind this one, for the record and for finishing off */
+  const past = usePastSessions()
 
   const [screen, setScreen] = useState<Screen>('home')
   /* the sitting a quiz is running over; null when no quiz is open */
@@ -95,12 +95,14 @@ export default function App() {
      its own number; without one, the next day is the one after the last
      sitting — the same arithmetic the server does when it opens one. So
      day 4 serves the fourth slice, not whatever is still unmastered. */
-  const dayNumber =
-    session?.dayNumber ??
-    Math.max(
-      0,
-      ...sessions.filter((s) => s.collection === collection).map((s) => s.dayNumber),
-    ) + 1
+  const mySessions = sessions.filter((s) => s.collection === collection)
+  const dayNumber = session?.dayNumber ?? Math.max(0, ...mySessions.map((s) => s.dayNumber)) + 1
+  /* How far into the list the journey has got: the words the earlier
+     sittings actually handed out. Not size x day — the rate is changeable,
+     and multiplying by the current one would move every past boundary. */
+  const offset = mySessions
+    .filter((s) => s.dayNumber < dayNumber)
+    .reduce((n, s) => n + s.planned, 0)
 
   const tier = (session?.tier ?? null) as Tier | null
   const [mine, setMine] = useState<Written | null>(null)
@@ -132,8 +134,8 @@ export default function App() {
         ? frozen
         : collection === null
           ? []
-          : dayWords(words, studySet, tier, daily, dayNumber),
-    [session, frozen, words, collection, studySet, tier, daily, dayNumber],
+          : dayWords(words, studySet, tier, daily, offset),
+    [session, frozen, words, collection, studySet, tier, daily, offset],
   )
 
   /* The drill walks one queue at a time: the day in hand, or an earlier
@@ -166,7 +168,7 @@ export default function App() {
     if (collection) {
       /* hand over the queue itself; the server keeps the order so grading
          a word to mastered cannot reindex what is still to come */
-      const queued = dayWords(words, studySet, chosen, daily, dayNumber).map((w) => w.id)
+      const queued = dayWords(words, studySet, chosen, daily, offset).map((w) => w.id)
       void openSession(collection, chosen, queued)
     }
     setScreen('drill')
@@ -285,10 +287,10 @@ export default function App() {
               collection={collection}
               studySet={studySet}
               daily={daily}
-              startedAt={startedAt}
               session={session}
               dayNumber={dayNumber}
-              unfinished={unfinished}
+              offset={offset}
+              past={past}
               onResume={resume}
               onStart={startSession}
               onQuiz={() => session && setQuizDay(session.dayNumber)}

@@ -21,7 +21,6 @@ import {
   findWord,
   hueOf,
   dateLine,
-  dayOf,
   minutesFor,
 } from '@/lib/words'
 import type { Session } from '@/lib/store'
@@ -50,10 +49,10 @@ export function Today({
   collection,
   studySet,
   daily,
-  startedAt,
   session,
   dayNumber,
-  unfinished,
+  offset,
+  past,
   onResume,
   onStart,
   onQuiz,
@@ -67,14 +66,14 @@ export function Today({
   studySet: string[]
   /** words a day, as chosen on Home */
   daily: number
-  /** when this collection was started, which is what day 1 means */
-  startedAt: Date
   /** today's sitting, if one has been started */
   session: Session | null
-  /** which day of the journey today's words come from */
+  /** which day of the journey today's words come from, for the label */
   dayNumber: number
-  /** earlier sittings with words still unanswered */
-  unfinished: Session[]
+  /** how far into the list the journey has got, for the slice */
+  offset: number
+  /** the sittings behind this one, newest first */
+  past: Session[]
   /** open an earlier sitting to finish it off */
   onResume: (day: number) => void
   onStart: (tier: Tier | null) => void
@@ -86,11 +85,12 @@ export function Today({
   const [tier, setTier] = useState<Tier | null>((session?.tier ?? null) as Tier | null)
   /* collapsed by default — the day in hand is what Today is for */
   const [openPast, setOpenPast] = useState(false)
+  const unfinishedCount = past.filter((s) => s.reviewed < s.planned).length
 
   const active = collections.find((c) => c.id === collection)
-  const wall = carrying(words, studySet, tier, daily, dayNumber)
+  const wall = carrying(words, studySet, tier, daily, offset)
   const due = dueIn(words, studySet, tier)
-  const today = dayWords(words, studySet, tier, daily, dayNumber)
+  const today = dayWords(words, studySet, tier, daily, offset)
   const tierName = tier === null ? null : TIERS[tier].name
 
   /* A sitting is only resumable in the queue it was started against, so
@@ -105,7 +105,7 @@ export function Today({
     <div className="pt-1">
       <header className="px-5">
         <Eyebrow>
-          {dateLine()} · day {dayOf(startedAt)}
+          {dateLine()} · day {dayNumber}
         </Eyebrow>
         <h1
           className="font-display text-fg lit-woad mt-2.5 text-4xl leading-[1.05] font-normal tracking-[-0.02em]"
@@ -122,13 +122,12 @@ export function Today({
         </p>
       </header>
 
-      {/* Days left unfinished.
+      {/* The days behind this one.
 
-          The journey moves on whether or not a day was completed, so this
-          is the only way back to one — which is why it is a list you can
-          act on rather than a note telling you not to worry. Collapsed by
-          default: it is a door, not the day's work. */}
-      {unfinished.length > 0 && (
+          A journey moves on whether or not a day was finished, so this is
+          both the record and the only way back into one that was left
+          part-way. Collapsed by default: it is a door, not the day's work. */}
+      {past.length > 0 && (
         <div className="px-5 pt-3.5">
           <div className="hue-orpiment tint-hue edge-hue overflow-hidden rounded-2xl border">
             <button
@@ -138,10 +137,12 @@ export function Today({
               className="tap flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left"
             >
               <span className="font-data text-hue lit-hue text-[10.5px] uppercase tracking-[0.14em]">
-                Unfinished
+                Previous
               </span>
               <span className="text-fg-2 flex-1 text-[11.5px]">
-                {unfinished.length} day{unfinished.length === 1 ? '' : 's'} left part-way
+                {unfinishedCount > 0
+                  ? `${unfinishedCount} day${unfinishedCount === 1 ? '' : 's'} left part-way`
+                  : `${past.length} day${past.length === 1 ? '' : 's'} behind you`}
               </span>
               <ChevronDown
                 className={cn(
@@ -153,7 +154,7 @@ export function Today({
 
             {openPast && (
               <ul className="fade border-hairline border-t">
-                {unfinished.map((s) => {
+                {past.map((s) => {
                   const left = Math.max(0, s.planned - s.reviewed)
                   return (
                     <li
@@ -169,19 +170,28 @@ export function Today({
                         </p>
                         <div className="bg-sunken mt-1.5 h-1 overflow-hidden rounded-full">
                           <div
-                            className="bg-hue glow-hue h-full rounded-full transition-[width] duration-500"
+                            className={cn(
+                              'h-full rounded-full transition-[width] duration-500',
+                              left === 0 ? 'bg-know glow-know' : 'bg-hue glow-hue',
+                            )}
                             style={{
                               width: `${s.planned ? (s.reviewed / s.planned) * 100 : 0}%`,
                             }}
                           />
                         </div>
                       </div>
-                      <Button
-                        onClick={() => onResume(s.dayNumber)}
-                        className="press bg-raised text-fg border-control h-auto shrink-0 rounded-full border px-3 py-1.5 text-[11.5px] font-medium"
-                      >
-                        {left} left
-                      </Button>
+                      {left > 0 ? (
+                        <Button
+                          onClick={() => onResume(s.dayNumber)}
+                          className="press bg-raised text-fg border-control h-auto shrink-0 rounded-full border px-3 py-1.5 text-[11.5px] font-medium"
+                        >
+                          {left} left
+                        </Button>
+                      ) : (
+                        <span className="font-data text-know lit-know shrink-0 text-[10.5px] uppercase tracking-[0.12em]">
+                          Done
+                        </span>
+                      )}
                     </li>
                   )
                 })}
@@ -242,7 +252,7 @@ export function Today({
                   {level.name}
                 </span>
                 <span className="font-data text-fg-faint text-[9.5px]">
-                  {countAtLevel(words, i, studySet, tier, daily, dayNumber)}
+                  {countAtLevel(words, i, studySet, tier, daily, offset)}
                 </span>
               </div>
             ))}

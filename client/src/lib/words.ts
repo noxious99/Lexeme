@@ -155,14 +155,20 @@ export const orderedIn = (
     .sort((a, b) => a.rank - b.rank)
 
 /**
- * The words belonging to one day of a journey: day 1 is the first `size`
- * of the list, day 2 the next `size`, and so on.
+ * The next `size` words of a journey, starting from where it has got to.
  *
  * A journey moves forward whether or not a day was finished. Taking the
  * day's words off the top of the *due* list instead — which is what this
  * used to do — means a word you did not master stays at the head of the
  * list and every later day starts from the beginning again. Eighteen of
  * forty done on day one left day four still serving word one.
+ *
+ * The offset is how many words the journey has already handed out, not
+ * `size` times the day number. Those are the same until the rate changes,
+ * and then they are not: three days at forty covers 120 words, but
+ * 24 x 4 would send day four back to word 73. Counting what was actually
+ * given out survives a change of pace; multiplying by the current rate
+ * rewrites history to match it.
  *
  * What was left behind is not lost: an unfinished sitting keeps its own
  * frozen queue and can be picked up from Today.
@@ -172,8 +178,11 @@ export const dayWords = (
   collection: string | string[],
   tier: Tier | null = null,
   size: number = DEFAULT_DAILY,
-  day = 1,
-) => orderedIn(words, collection, tier).slice((Math.max(1, day) - 1) * size, Math.max(1, day) * size)
+  offset = 0,
+) => {
+  const from = Math.max(0, offset)
+  return orderedIn(words, collection, tier).slice(from, from + size)
+}
 
 /** How many days the study set takes at this rate. */
 export const daysIn = (
@@ -183,22 +192,21 @@ export const daysIn = (
   size: number = DEFAULT_DAILY,
 ) => Math.ceil(orderedIn(words, collection, tier).length / size)
 
-/** The wall shows what you are actually carrying — anything you have
-    started, plus what is queued for today. Not the whole collection. */
+/**
+ * The wall: the words of the day in hand, and nothing else.
+ *
+ * It used to be everything ever started plus today's queue, which meant
+ * day one's words were still on the wall on day five — the screen stopped
+ * being about the day it was headed with. What you have learned already is
+ * the progress bar's job, not this one's.
+ */
 export const carrying = (
   words: Word[],
   collection: string | string[],
   tier: Tier | null = null,
   size?: number,
-  day = 1,
-) => {
-  const started = wordsIn(words, collection).filter(
-    (w) => w.mastery > 0 && (tier === null || w.tier === tier),
-  )
-  const today = dayWords(words, collection, tier, size, day)
-  const seen = new Set(started.map((w) => w.word))
-  return [...started, ...today.filter((w) => !seen.has(w.word))].sort((a, b) => a.rank - b.rank)
-}
+  offset = 0,
+) => dayWords(words, collection, tier, size, offset)
 
 export const countAtLevel = (
   words: Word[],
@@ -206,8 +214,8 @@ export const countAtLevel = (
   collection: string | string[],
   tier: Tier | null = null,
   size?: number,
-  day = 1,
-) => carrying(words, collection, tier, size, day).filter((w) => w.mastery === level).length
+  offset = 0,
+) => carrying(words, collection, tier, size, offset).filter((w) => w.mastery === level).length
 
 export const findWord = (words: Word[], word: string) =>
   words.find((w) => w.word.toLowerCase() === word.toLowerCase())
