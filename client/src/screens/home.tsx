@@ -11,7 +11,6 @@ import {
   type Collection,
   type Word,
   DAILY_RATES,
-  dayOf,
   progressIn,
   tierMixIn,
 } from '@/lib/words'
@@ -186,7 +185,7 @@ export function Home({
   collections,
   active,
   daily,
-  startedAt,
+  dayNumber,
   onDaily,
   onStart,
 }: {
@@ -195,7 +194,8 @@ export function Home({
   active: string | null
   daily: number
   /** when the active collection was started; null before any journey */
-  startedAt: Date | null
+  /** which sitting of the journey is next, or null before one is started */
+  dayNumber: number | null
   onDaily: (n: number) => void
   onStart: (collection: string, daily: number) => void
 }) {
@@ -211,7 +211,7 @@ export function Home({
     <div className="pt-1">
       <header className="px-5">
         <Eyebrow>
-          {active === null || !startedAt ? 'Pick a collection' : `Day ${dayOf(startedAt)}`}
+          {active === null || dayNumber === null ? 'Pick a collection' : `Day ${dayNumber}`}
         </Eyebrow>
         <h1 className="font-display text-fg mt-2.5 text-4xl leading-[1.05] font-normal tracking-[-0.02em]">
           {active === null ? (

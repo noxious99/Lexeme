@@ -176,13 +176,14 @@ export class StudyService {
       take: HISTORY_DAYS,
       include: { _count: { select: { words: true } } },
     });
-    /* `planned` is a stored column and can drift from the queue it claims to
-       count — an older sitting may say 24 while having frozen nothing at all.
-       Reporting the real count is what stops the client offering to finish a
-       sitting that has no words to finish. */
+    /* Two different numbers, and the difference matters. `planned` is what
+       the sitting set out to do; `queued` is what it actually froze, which
+       can be less — an older sitting may say 24 while holding nothing. Say
+       "1 of 24" from the first, and offer to reopen only on the second, or
+       a day that saved no queue looks finished when it plainly was not. */
     return rows.map((row) => ({
       ...StudyService.toSession(row),
-      planned: row._count.words,
+      queued: row._count.words,
     }));
   }
 
@@ -288,6 +289,25 @@ export class StudyService {
     ]);
 
     return { mastery, session: StudyService.toSession(session) };
+  }
+
+  /**
+   * Every word this learner has already been served, in any sitting.
+   *
+   * This is what "where the journey has got to" means. Counting words per
+   * day and multiplying does not survive contact with reality: a sitting
+   * may have frozen a queue that was not a contiguous slice, the daily
+   * rate can change, and a day can pass with no sitting at all. What a
+   * learner has actually been shown is a fact, not an inference.
+   */
+  async served(userId: string | null): Promise<string[]> {
+    if (!userId) return [];
+    const rows = await this.prisma.sessionWord.findMany({
+      where: { session: { userId } },
+      select: { wordId: true },
+      distinct: ['wordId'],
+    });
+    return rows.map((r) => r.wordId);
   }
 
   /** One of the learner's own sittings, by day number. */

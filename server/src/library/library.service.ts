@@ -156,15 +156,16 @@ export class LibraryService {
   /** One round trip for everything the shell needs to render. */
   async bootstrap(userId: string | null): Promise<BootstrapDto> {
     const journey = await this.journey(userId);
-    const [collections, words, misses, sessions, queue] = await Promise.all([
+    const [collections, words, misses, sessions, queue, served] = await Promise.all([
       this.collections(userId),
       this.words(userId),
       this.misses(userId),
       this.study.history(userId),
       this.study.liveQueue(userId, journey?.collection ?? null),
+      this.study.served(userId),
     ]);
     // Roots have no table yet; the Today screen hides the section when empty.
-    return { collections, words, roots: [], misses, journey, sessions, queue };
+    return { collections, words, roots: [], misses, journey, sessions, queue, served };
   }
 
   /** The journey the learner last opened, which is the one Today serves. */

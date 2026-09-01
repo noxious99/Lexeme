@@ -35,6 +35,9 @@ export type SessionDto = {
   collection: string;
   tier: number | null;
   planned: number;
+  /** how many words the sitting actually froze; can be fewer than planned
+      for a sitting that never saved its queue, and is what can be reopened */
+  queued?: number;
   position: number;
   reviewed: number;
   held: number;

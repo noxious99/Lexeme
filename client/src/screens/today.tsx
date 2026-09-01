@@ -51,7 +51,7 @@ export function Today({
   daily,
   session,
   dayNumber,
-  offset,
+  served,
   past,
   onResume,
   onStart,
@@ -70,8 +70,8 @@ export function Today({
   session: Session | null
   /** which day of the journey today's words come from, for the label */
   dayNumber: number
-  /** how far into the list the journey has got, for the slice */
-  offset: number
+  /** every word already handed out, so the day's words are the next ones */
+  served: ReadonlySet<string>
   /** the sittings behind this one, newest first */
   past: Session[]
   /** open an earlier sitting to finish it off */
@@ -88,9 +88,9 @@ export function Today({
   const unfinishedCount = past.filter((s) => s.reviewed < s.planned).length
 
   const active = collections.find((c) => c.id === collection)
-  const wall = carrying(words, studySet, tier, daily, offset)
+  const wall = carrying(words, studySet, tier, daily, served)
   const due = dueIn(words, studySet, tier)
-  const today = dayWords(words, studySet, tier, daily, offset)
+  const today = dayWords(words, studySet, tier, daily, served)
   const tierName = tier === null ? null : TIERS[tier].name
 
   /* A sitting is only resumable in the queue it was started against, so
@@ -155,10 +155,12 @@ export function Today({
             {openPast && (
               <ul className="fade border-hairline border-t">
                 {past.map((s) => {
-                  const left = Math.max(0, s.planned - s.reviewed)
-                  /* a sitting that never froze a queue still reviewed what
-                     it reviewed, so count against that rather than zero */
+                  /* what it set out to do, against what it got through */
                   const total = Math.max(s.planned, s.reviewed)
+                  const left = Math.max(0, total - s.reviewed)
+                  /* only a sitting that saved its queue can be walked again;
+                     one that did not is still shown, just not offered */
+                  const canReopen = (s.queued ?? s.planned) > s.reviewed
                   return (
                     <li
                       key={s.dayNumber}
@@ -183,7 +185,7 @@ export function Today({
                           />
                         </div>
                       </div>
-                      {left > 0 ? (
+                      {left > 0 && canReopen ? (
                         <Button
                           onClick={() => onResume(s.dayNumber)}
                           className="press bg-raised text-fg border-control h-auto shrink-0 rounded-full border px-3 py-1.5 text-[11.5px] font-medium"
@@ -191,8 +193,13 @@ export function Today({
                           {left} left
                         </Button>
                       ) : (
-                        <span className="font-data text-know lit-know shrink-0 text-[10.5px] uppercase tracking-[0.12em]">
-                          Done
+                        <span
+                          className={cn(
+                            'font-data shrink-0 text-[10.5px] uppercase tracking-[0.12em]',
+                            left > 0 ? 'text-fg-faint' : 'text-know lit-know',
+                          )}
+                        >
+                          {left > 0 ? `${left} missed` : 'Done'}
                         </span>
                       )}
                     </li>
@@ -255,7 +262,7 @@ export function Today({
                   {level.name}
                 </span>
                 <span className="font-data text-fg-faint text-[9.5px]">
-                  {countAtLevel(words, i, studySet, tier, daily, offset)}
+                  {countAtLevel(words, i, studySet, tier, daily, served)}
                 </span>
               </div>
             ))}

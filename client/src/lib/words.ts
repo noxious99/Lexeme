@@ -155,7 +155,7 @@ export const orderedIn = (
     .sort((a, b) => a.rank - b.rank)
 
 /**
- * The next `size` words of a journey, starting from where it has got to.
+ * The next `size` words this learner has not been served yet.
  *
  * A journey moves forward whether or not a day was finished. Taking the
  * day's words off the top of the *due* list instead — which is what this
@@ -163,26 +163,24 @@ export const orderedIn = (
  * list and every later day starts from the beginning again. Eighteen of
  * forty done on day one left day four still serving word one.
  *
- * The offset is how many words the journey has already handed out, not
- * `size` times the day number. Those are the same until the rate changes,
- * and then they are not: three days at forty covers 120 words, but
- * 24 x 4 would send day four back to word 73. Counting what was actually
- * given out survives a change of pace; multiplying by the current rate
- * rewrites history to match it.
+ * Where the journey has got to is decided by what was actually handed
+ * out, not by arithmetic on the day number. Multiplying breaks three
+ * ways, and all three happen: the daily rate can change, so three days at
+ * forty then one at twenty-four would send day four back to word 73; a
+ * sitting may have frozen a queue that was not a contiguous slice; and a
+ * day can pass with no sitting at all. What has been served is a fact.
  *
- * What was left behind is not lost: an unfinished sitting keeps its own
- * frozen queue and can be picked up from Today.
+ * Words left unanswered in an earlier sitting count as served — they are
+ * not lost, they belong to that sitting and are reached from Today, not
+ * by blocking the words that come after them.
  */
 export const dayWords = (
   words: Word[],
   collection: string | string[],
   tier: Tier | null = null,
   size: number = DEFAULT_DAILY,
-  offset = 0,
-) => {
-  const from = Math.max(0, offset)
-  return orderedIn(words, collection, tier).slice(from, from + size)
-}
+  served: ReadonlySet<string> = new Set(),
+) => orderedIn(words, collection, tier).filter((w) => !served.has(w.id)).slice(0, size)
 
 /** How many days the study set takes at this rate. */
 export const daysIn = (
@@ -205,8 +203,8 @@ export const carrying = (
   collection: string | string[],
   tier: Tier | null = null,
   size?: number,
-  offset = 0,
-) => dayWords(words, collection, tier, size, offset)
+  served: ReadonlySet<string> = new Set(),
+) => dayWords(words, collection, tier, size, served)
 
 export const countAtLevel = (
   words: Word[],
@@ -214,8 +212,8 @@ export const countAtLevel = (
   collection: string | string[],
   tier: Tier | null = null,
   size?: number,
-  offset = 0,
-) => carrying(words, collection, tier, size, offset).filter((w) => w.mastery === level).length
+  served: ReadonlySet<string> = new Set(),
+) => carrying(words, collection, tier, size, served).filter((w) => w.mastery === level).length
 
 export const findWord = (words: Word[], word: string) =>
   words.find((w) => w.word.toLowerCase() === word.toLowerCase())

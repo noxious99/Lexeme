@@ -68,4 +68,7 @@ export type BootstrapDto = {
   /** the live sitting's frozen queue in order, with the grade given to
       each so far — what the drill walks, forwards and back */
   queue: { word: string; grade: string | null }[];
+  /** every word already handed out in some sitting, so the next day can be
+      the next words this learner has not met rather than an arithmetic guess */
+  served: string[];
 };

@@ -101,6 +101,9 @@ export type Session = {
   collection: string
   tier: number | null
   planned: number
+  /** how many words it actually froze — what can be reopened. Fewer than
+      planned for a sitting that never saved its queue. */
+  queued?: number
   position: number
   reviewed: number
   held: number
@@ -123,6 +126,9 @@ type State = {
       with its own frozen queue. Separate from `queue`: today's day is not
       abandoned to go back and mop up an earlier one. */
   resumed: Resumed | null
+  /** every word already handed out in some sitting — what the next day is
+      chosen against, so it is never an arithmetic guess */
+  served: string[]
   /** the guest this browser can offer to sign back in as */
   remembered: RememberedGuest | null
   words: Word[]
@@ -139,6 +145,7 @@ const EMPTY: State = {
   sessions: [],
   queue: [],
   resumed: null,
+  served: [],
   remembered: null,
   words: [],
   collections: [],
@@ -188,6 +195,12 @@ export function useJourney() {
 
 export function useSessions() {
   return useStore().sessions
+}
+
+/** Every word already handed out, for choosing the next day's. */
+export function useServed(): ReadonlySet<string> {
+  const { served } = useStore()
+  return new Set(served)
 }
 
 /** The frozen queue of the live sitting, as Word objects in order. */
@@ -833,6 +846,7 @@ type Bootstrap = {
   journey: Journey | null
   sessions: Session[]
   queue: QueueEntry[]
+  served: string[]
 }
 
 /** Fetch the library (and the signed-in account, if the cookie is still good). */

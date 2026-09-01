@@ -17,6 +17,7 @@ import {
   usePastSessions,
   resumeSession,
   useResumed,
+  useServed,
   useResumedGiven,
   useResumedQueue,
   useSessions,
@@ -97,12 +98,6 @@ export default function App() {
      day 4 serves the fourth slice, not whatever is still unmastered. */
   const mySessions = sessions.filter((s) => s.collection === collection)
   const dayNumber = session?.dayNumber ?? Math.max(0, ...mySessions.map((s) => s.dayNumber)) + 1
-  /* How far into the list the journey has got: the words the earlier
-     sittings actually handed out. Not size x day — the rate is changeable,
-     and multiplying by the current one would move every past boundary. */
-  const offset = mySessions
-    .filter((s) => s.dayNumber < dayNumber)
-    .reduce((n, s) => n + s.planned, 0)
 
   const tier = (session?.tier ?? null) as Tier | null
   const [mine, setMine] = useState<Written | null>(null)
@@ -113,6 +108,10 @@ export default function App() {
      word being skipped when the one before it reaches mastered. */
   const frozen = useQueue()
   const liveGiven = useGiven()
+  /* what has already been handed out, in any sitting — the day's words are
+     the next ones after these, which no arithmetic on the day number can
+     tell you once a rate has changed or a queue was not a clean slice */
+  const served = useServed()
   /* Where the learner is looking, when that is not where they had got to.
      Progress stays at the furthest point reached, so stepping back to
      re-read a card does not undo the day. */
@@ -134,8 +133,8 @@ export default function App() {
         ? frozen
         : collection === null
           ? []
-          : dayWords(words, studySet, tier, daily, offset),
-    [session, frozen, words, collection, studySet, tier, daily, offset],
+          : dayWords(words, studySet, tier, daily, served),
+    [session, frozen, words, collection, studySet, tier, daily, served],
   )
 
   /* The drill walks one queue at a time: the day in hand, or an earlier
@@ -168,7 +167,7 @@ export default function App() {
     if (collection) {
       /* hand over the queue itself; the server keeps the order so grading
          a word to mastered cannot reindex what is still to come */
-      const queued = dayWords(words, studySet, chosen, daily, offset).map((w) => w.id)
+      const queued = dayWords(words, studySet, chosen, daily, served).map((w) => w.id)
       void openSession(collection, chosen, queued)
     }
     setScreen('drill')
@@ -265,7 +264,7 @@ export default function App() {
               collections={collections.filter((c) => !c.own)}
               active={collection}
               daily={daily}
-              startedAt={startedAt}
+              dayNumber={collection === null ? null : dayNumber}
               /* only meaningful for the journey already in progress; an
                  uncommitted card keeps its rate locally until you start it */
               onDaily={(n) => void startJourney(collection ?? '', n)}
@@ -289,7 +288,7 @@ export default function App() {
               daily={daily}
               session={session}
               dayNumber={dayNumber}
-              offset={offset}
+              served={served}
               past={past}
               onResume={resume}
               onStart={startSession}
