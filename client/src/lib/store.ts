@@ -74,6 +74,9 @@ function writeRemembered(guest: RememberedGuest | null) {
 /** One place in the sitting's frozen queue, and what was said about it. */
 export type QueueEntry = { word: string; grade: 'miss' | 'hard' | 'good' | 'easy' | null }
 
+/** An earlier sitting, reopened to be finished. */
+export type Resumed = { dayNumber: number; planned: number; queue: QueueEntry[] }
+
 /** What the learner has committed to. Lives on the server, so it survives a
     reload and follows the account to another device. */
 export type Journey = {
@@ -116,6 +119,10 @@ type State = {
   /** the live sitting's frozen queue in order, with the grade given to
       each so far — what the drill walks, forwards and back */
   queue: QueueEntry[]
+  /** an earlier, unfinished sitting the learner has opened to finish off,
+      with its own frozen queue. Separate from `queue`: today's day is not
+      abandoned to go back and mop up an earlier one. */
+  resumed: Resumed | null
   /** the guest this browser can offer to sign back in as */
   remembered: RememberedGuest | null
   words: Word[]
@@ -131,6 +138,7 @@ const EMPTY: State = {
   journey: null,
   sessions: [],
   queue: [],
+  resumed: null,
   remembered: null,
   words: [],
   collections: [],
@@ -225,12 +233,43 @@ export function useLiveSession(): Session | null {
   return Date.parse(latest.endsAt) > now ? latest : null
 }
 
-/** The sitting before the live one — what was left behind. */
-export function usePreviousSession(): Session | null {
-  const { sessions } = useStore()
+/**
+ * Earlier sittings with words still unanswered, newest first.
+ *
+ * A journey moves on whether or not a day was finished, so this is the
+ * only way back to what was left — which is why an unfinished sitting is
+ * surfaced rather than quietly written off.
+ */
+export function useUnfinishedSessions(): Session[] {
+  const { sessions, journey } = useStore()
   const now = useNow()
-  const live = sessions.find((s) => Date.parse(s.endsAt) > now)
-  return sessions.find((s) => s !== live && s.reviewed > 0) ?? null
+  if (!journey) return []
+  /* the journey in hand only: day numbers are counted per collection, so
+     mixing two of them would offer to finish a day that is not this one's */
+  const mine = sessions.filter((s) => s.collection === journey.collection)
+  const live = mine.find((s) => Date.parse(s.endsAt) > now)
+  return mine.filter((s) => s !== live && s.reviewed < s.planned)
+}
+
+/** The earlier sitting currently being finished off, if any. */
+export function useResumed(): Resumed | null {
+  return useStore().resumed
+}
+
+/** That sitting's frozen queue, as Word objects in its own order. */
+export function useResumedQueue(): Word[] {
+  const { resumed, words } = useStore()
+  if (!resumed) return []
+  const byId = new Map(words.map((w) => [w.id, w]))
+  return resumed.queue.map((q) => byId.get(q.word)).filter((w): w is Word => Boolean(w))
+}
+
+/** What was already said in the sitting being finished off. */
+export function useResumedGiven(): Record<string, 'miss' | 'hard' | 'good' | 'easy'> {
+  const { resumed } = useStore()
+  return Object.fromEntries(
+    (resumed?.queue ?? []).filter((q) => q.grade).map((q) => [q.word, q.grade!]),
+  )
 }
 
 /** The guest this browser remembers, for the way back in. */
@@ -378,10 +417,49 @@ export async function endSession(collection: string): Promise<void> {
  * Record one graded word. The word's new standing is applied locally first
  * so the wall moves as you tap, then reconciled with what the server says.
  */
+/**
+ * Opens an earlier sitting to finish it off, in the order it froze.
+ *
+ * Its words come from the server rather than being recomputed, because
+ * the whole point of a frozen queue is that it still says what that day
+ * actually held — the study set may have moved on since.
+ */
+export async function resumeSession(dayNumber: number): Promise<boolean> {
+  try {
+    const r = await api(`/api/sessions/${dayNumber}/words`)
+    if (!r.ok) return false
+    const rows = (await r.json()) as {
+      word: string
+      grade: 'miss' | 'hard' | 'good' | 'easy' | null
+    }[]
+    if (!rows.length) return false
+    fetched = {
+      ...fetched,
+      resumed: {
+        dayNumber,
+        planned: rows.length,
+        queue: rows.map((r) => ({ word: r.word, grade: r.grade })),
+      },
+    }
+    publish()
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Leaves the earlier sitting and goes back to the day in hand. */
+export function leaveResumed() {
+  fetched = { ...fetched, resumed: null }
+  publish()
+}
+
 export async function submitGrade(
   word: Word,
   grade: 'miss' | 'hard' | 'good' | 'easy',
   tier: number | null,
+  /** the earlier sitting this belongs to, when one is being finished off */
+  day?: number,
 ): Promise<void> {
   const optimistic = nextMastery(word.mastery, grade)
   applyMastery(word.id, optimistic)
@@ -396,16 +474,25 @@ export async function submitGrade(
       headers: { 'Content-Type': 'application/json' },
       /* the sitting belongs to the journey, not to the word's collection —
          a word you added is graded inside whatever journey you are on */
-      body: JSON.stringify({ word: word.id, grade, tier, collection: fetched.journey?.collection }),
+      body: JSON.stringify({
+        word: word.id,
+        grade,
+        tier,
+        collection: fetched.journey?.collection,
+        day,
+      }),
     })
     if (!r.ok) return
     const { mastery, session } = (await r.json()) as { mastery: number; session: Session }
     applyMastery(word.id, mastery as Mastery)
     putSession(session)
-    /* remember what was said, so stepping back shows it */
+    /* remember what was said, so stepping back shows it — in whichever
+       queue the word was answered in */
+    const mark = (q: QueueEntry) => (q.word === word.id ? { ...q, grade } : q)
     fetched = {
       ...fetched,
-      queue: fetched.queue.map((q) => (q.word === word.id ? { ...q, grade } : q)),
+      queue: fetched.queue.map(mark),
+      resumed: fetched.resumed ? { ...fetched.resumed, queue: fetched.resumed.queue.map(mark) } : null,
     }
     publish()
   } catch {

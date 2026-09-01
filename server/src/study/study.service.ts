@@ -192,6 +192,10 @@ export class StudyService {
         collection but is practised inside whatever journey you are on, so
         the sitting it counts towards is the journey's, not the word's. */
     collectionId?: string,
+    /** Which sitting the grade belongs to. Given when the learner is
+        finishing an earlier day from the previous-sittings card; omitted
+        for the day they are on now. */
+    dayNumber?: number,
   ): Promise<GradeResult> {
     const word = await this.prisma.word.findUnique({
       where: { id: wordId },
@@ -199,9 +203,13 @@ export class StudyService {
     });
     if (!word) throw new NotFoundException('No such word.');
 
-    /* grading outside a live sitting opens one, so a grade is never dropped
-       — a session that lapsed mid-drill should not cost the learner a word */
-    const live = await this.ensureSession(userId, collectionId ?? word.collectionId, tier);
+    /* Finishing an earlier day writes into that day's sitting, so its tally
+       and its frozen queue stay the record of what happened. Otherwise:
+       grading outside a live sitting opens one, so a grade is never dropped
+       — a session that lapsed mid-drill should not cost the learner a word. */
+    const live = dayNumber
+      ? await this.sessionOf(userId, dayNumber)
+      : await this.ensureSession(userId, collectionId ?? word.collectionId, tier);
 
     const existing = await this.prisma.userWordProgress.findUnique({
       where: { userId_wordId: { userId, wordId } },
@@ -272,6 +280,13 @@ export class StudyService {
     ]);
 
     return { mastery, session: StudyService.toSession(session) };
+  }
+
+  /** One of the learner's own sittings, by day number. */
+  private async sessionOf(userId: string, dayNumber: number) {
+    const row = await this.prisma.studySession.findFirst({ where: { userId, dayNumber } });
+    if (!row) throw new NotFoundException('No such sitting.');
+    return row;
   }
 
   /** Marks the sitting's queue as worked through. */

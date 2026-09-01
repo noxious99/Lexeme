@@ -34,6 +34,7 @@ export function Drill({
   mine,
   position,
   total,
+  finishing,
   onLeave,
   onCompose,
   onNext,
@@ -48,6 +49,9 @@ export function Drill({
   mine: Written | null
   position: number
   total: number
+  /** the day being finished off, when this is an earlier sitting rather
+      than the one in hand */
+  finishing?: number
   onLeave: () => void
   onCompose: () => void
   onNext: (grade: Grade) => void
@@ -95,6 +99,15 @@ export function Drill({
 
   return (
     <div className={cn(hueClass(hue), 'relative min-h-full pt-1')}>
+      {/* Finishing an earlier day looks like the drill it is, but it should
+          never be mistaken for today's — hence the standing label. */}
+      {finishing !== undefined && (
+        <div className="tint-orpiment edge-orpiment mx-5 mb-2 rounded-full border px-3 py-1">
+          <p className="font-data text-orpiment text-center text-[10px] uppercase tracking-[0.14em]">
+            Finishing day {finishing}
+          </p>
+        </div>
+      )}
       {/* session progress */}
       <div className="flex items-center gap-3 px-5">
         <Button

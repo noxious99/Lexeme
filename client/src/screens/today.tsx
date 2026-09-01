@@ -1,5 +1,6 @@
 import type * as React from 'react'
 import { useState } from 'react'
+import { ChevronDown } from 'lucide-react'
 
 import { Eyebrow } from '@/components/lexeme/eyebrow'
 import { TierFilter } from '@/components/lexeme/tier-filter'
@@ -15,13 +16,12 @@ import {
   type Miss,
   carrying,
   countAtLevel,
-  dailyIn,
+  dayWords,
   dueIn,
   findWord,
   hueOf,
   dateLine,
   dayOf,
-  localDay,
   minutesFor,
 } from '@/lib/words'
 import type { Session } from '@/lib/store'
@@ -42,15 +42,6 @@ import { cn } from '@/lib/utils'
    ============================================================ */
 
 /** "yesterday" / "on 26 Aug" — for the carry-over line. */
-function dayGap(day: string, today: string): string {
-  const [y, m, d] = day.split('-').map(Number)
-  const [ty, tm, td] = today.split('-').map(Number)
-  const diff = Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(y, m - 1, d)) / 86_400_000)
-  if (diff === 1) return 'yesterday'
-  if (diff < 7) return `${diff} days ago`
-  return `on ${new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
-}
-
 export function Today({
   words,
   collections,
@@ -61,7 +52,9 @@ export function Today({
   daily,
   startedAt,
   session,
-  previous,
+  dayNumber,
+  unfinished,
+  onResume,
   onStart,
   onQuiz,
 }: {
@@ -78,8 +71,12 @@ export function Today({
   startedAt: Date
   /** today's sitting, if one has been started */
   session: Session | null
-  /** the last sitting before today, for the carry-over line */
-  previous: Session | null
+  /** which day of the journey today's words come from */
+  dayNumber: number
+  /** earlier sittings with words still unanswered */
+  unfinished: Session[]
+  /** open an earlier sitting to finish it off */
+  onResume: (day: number) => void
   onStart: (tier: Tier | null) => void
   /** open the quiz over this sitting's words */
   onQuiz: () => void
@@ -87,21 +84,17 @@ export function Today({
   /* start on the tier today's sitting is using, so the screen matches what
      the button is about to continue */
   const [tier, setTier] = useState<Tier | null>((session?.tier ?? null) as Tier | null)
+  /* collapsed by default — the day in hand is what Today is for */
+  const [openPast, setOpenPast] = useState(false)
 
   const active = collections.find((c) => c.id === collection)
-  const wall = carrying(words, studySet, tier, daily)
+  const wall = carrying(words, studySet, tier, daily, dayNumber)
   const due = dueIn(words, studySet, tier)
-  const today = dailyIn(words, studySet, tier, daily)
+  const today = dayWords(words, studySet, tier, daily, dayNumber)
   const tierName = tier === null ? null : TIERS[tier].name
 
   /* A sitting is only resumable in the queue it was started against, so
      changing the filter turns Continue back into Start. */
-  const today0 = localDay()
-  /* an earlier sitting that never reached the end of its own queue */
-  const carried =
-    previous && !previous.finished && previous.planned > previous.reviewed
-      ? previous.planned - previous.reviewed
-      : 0
   const position = session?.position ?? 0
   const resuming =
     session !== null && position > 0 && tier === (session.tier ?? null) && position < today.length
@@ -129,18 +122,71 @@ export function Today({
         </p>
       </header>
 
-      {/* What happened to an unfinished day. Nothing is lost by not
-          finishing — an unmastered word is still due, so it comes back at
-          the head of today's queue — and saying so is kinder than leaving
-          someone to wonder whether they dropped it. */}
-      {carried > 0 && (
+      {/* Days left unfinished.
+
+          The journey moves on whether or not a day was completed, so this
+          is the only way back to one — which is why it is a list you can
+          act on rather than a note telling you not to worry. Collapsed by
+          default: it is a door, not the day's work. */}
+      {unfinished.length > 0 && (
         <div className="px-5 pt-3.5">
-          <div className="hue-orpiment tint-hue edge-hue rounded-2xl border px-3.5 py-2.5">
-            <p className="text-fg-2 text-[11.5px] leading-relaxed">
-              You left {carried} word{carried === 1 ? '' : 's'} unfinished{' '}
-              {previous ? dayGap(previous.day, today0) : 'last time'}. They are still due, so they
-              come first today.
-            </p>
+          <div className="hue-orpiment tint-hue edge-hue overflow-hidden rounded-2xl border">
+            <button
+              type="button"
+              onClick={() => setOpenPast((o) => !o)}
+              aria-expanded={openPast}
+              className="tap flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left"
+            >
+              <span className="font-data text-hue lit-hue text-[10.5px] uppercase tracking-[0.14em]">
+                Unfinished
+              </span>
+              <span className="text-fg-2 flex-1 text-[11.5px]">
+                {unfinished.length} day{unfinished.length === 1 ? '' : 's'} left part-way
+              </span>
+              <ChevronDown
+                className={cn(
+                  'text-fg-muted size-4 shrink-0 transition-transform duration-300',
+                  openPast && 'rotate-180',
+                )}
+              />
+            </button>
+
+            {openPast && (
+              <ul className="fade border-hairline border-t">
+                {unfinished.map((s) => {
+                  const left = Math.max(0, s.planned - s.reviewed)
+                  return (
+                    <li
+                      key={s.dayNumber}
+                      className="border-hairline flex items-center gap-3 border-b px-3.5 py-2.5 last:border-b-0"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="text-fg text-[12.5px] font-medium">
+                          Day {s.dayNumber}
+                          <span className="text-fg-muted font-data ml-2 text-[10.5px]">
+                            {s.reviewed} of {s.planned}
+                          </span>
+                        </p>
+                        <div className="bg-sunken mt-1.5 h-1 overflow-hidden rounded-full">
+                          <div
+                            className="bg-hue glow-hue h-full rounded-full transition-[width] duration-500"
+                            style={{
+                              width: `${s.planned ? (s.reviewed / s.planned) * 100 : 0}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+                      <Button
+                        onClick={() => onResume(s.dayNumber)}
+                        className="press bg-raised text-fg border-control h-auto shrink-0 rounded-full border px-3 py-1.5 text-[11.5px] font-medium"
+                      >
+                        {left} left
+                      </Button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
           </div>
         </div>
       )}
@@ -196,7 +242,7 @@ export function Today({
                   {level.name}
                 </span>
                 <span className="font-data text-fg-faint text-[9.5px]">
-                  {countAtLevel(words, i, studySet, tier, daily)}
+                  {countAtLevel(words, i, studySet, tier, daily, dayNumber)}
                 </span>
               </div>
             ))}

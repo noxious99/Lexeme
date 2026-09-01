@@ -129,22 +129,59 @@ export const wordsIn = (words: Word[], collection: string | string[]) => {
   return words.filter((w) => ids.has(w.collection))
 }
 
-/** Anything not yet mastered is what a session is drawn from, in the
-    collection's own importance order. Words you added yourself have no
-    rank, so they sort to the front — which is right: you added them
-    because you wanted them. */
+/** Anything not yet mastered, in the collection's own importance order.
+    Words you added yourself have no rank, so they sort to the front —
+    which is right: you added them because you wanted them. */
 export const dueIn = (words: Word[], collection: string | string[], tier: Tier | null = null) =>
   wordsIn(words, collection)
     .filter((w) => w.mastery < 3 && (tier === null || w.tier === tier))
     .sort((a, b) => a.rank - b.rank)
 
-/** Today's words: the day's allowance, off the top of the due list. */
-export const dailyIn = (
+/**
+ * The study set in the fixed order a journey walks it.
+ *
+ * Deliberately unfiltered by mastery. This is the line the day slices are
+ * cut from, so it has to mean the same thing tomorrow as it did today —
+ * a list that shortens as words are learned would shift every later day's
+ * words out from under it.
+ */
+export const orderedIn = (
+  words: Word[],
+  collection: string | string[],
+  tier: Tier | null = null,
+) =>
+  wordsIn(words, collection)
+    .filter((w) => tier === null || w.tier === tier)
+    .sort((a, b) => a.rank - b.rank)
+
+/**
+ * The words belonging to one day of a journey: day 1 is the first `size`
+ * of the list, day 2 the next `size`, and so on.
+ *
+ * A journey moves forward whether or not a day was finished. Taking the
+ * day's words off the top of the *due* list instead — which is what this
+ * used to do — means a word you did not master stays at the head of the
+ * list and every later day starts from the beginning again. Eighteen of
+ * forty done on day one left day four still serving word one.
+ *
+ * What was left behind is not lost: an unfinished sitting keeps its own
+ * frozen queue and can be picked up from Today.
+ */
+export const dayWords = (
   words: Word[],
   collection: string | string[],
   tier: Tier | null = null,
   size: number = DEFAULT_DAILY,
-) => dueIn(words, collection, tier).slice(0, size)
+  day = 1,
+) => orderedIn(words, collection, tier).slice((Math.max(1, day) - 1) * size, Math.max(1, day) * size)
+
+/** How many days the study set takes at this rate. */
+export const daysIn = (
+  words: Word[],
+  collection: string | string[],
+  tier: Tier | null = null,
+  size: number = DEFAULT_DAILY,
+) => Math.ceil(orderedIn(words, collection, tier).length / size)
 
 /** The wall shows what you are actually carrying — anything you have
     started, plus what is queued for today. Not the whole collection. */
@@ -153,11 +190,12 @@ export const carrying = (
   collection: string | string[],
   tier: Tier | null = null,
   size?: number,
+  day = 1,
 ) => {
   const started = wordsIn(words, collection).filter(
     (w) => w.mastery > 0 && (tier === null || w.tier === tier),
   )
-  const today = dailyIn(words, collection, tier, size)
+  const today = dayWords(words, collection, tier, size, day)
   const seen = new Set(started.map((w) => w.word))
   return [...started, ...today.filter((w) => !seen.has(w.word))].sort((a, b) => a.rank - b.rank)
 }
@@ -168,7 +206,8 @@ export const countAtLevel = (
   collection: string | string[],
   tier: Tier | null = null,
   size?: number,
-) => carrying(words, collection, tier, size).filter((w) => w.mastery === level).length
+  day = 1,
+) => carrying(words, collection, tier, size, day).filter((w) => w.mastery === level).length
 
 export const findWord = (words: Word[], word: string) =>
   words.find((w) => w.word.toLowerCase() === word.toLowerCase())

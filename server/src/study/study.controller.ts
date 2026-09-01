@@ -95,6 +95,9 @@ export class StudyController {
       typeof body.collection === 'string' && body.collection.trim()
         ? body.collection.trim()
         : undefined,
+      /* set when finishing an earlier day, so the grade lands in that
+         sitting's tally rather than today's */
+      StudyController.day(body.day),
     );
   }
 
@@ -102,6 +105,14 @@ export class StudyController {
   @Get('sessions')
   history(@CurrentUserId() userId: string | null): Promise<SessionDto[]> {
     return this.study.history(userId);
+  }
+
+  /** An optional day number: a positive integer, or nothing. */
+  private static day(value: unknown): number | undefined {
+    if (value === undefined || value === null || value === '') return undefined;
+    const n = Math.trunc(Number(value));
+    if (!Number.isInteger(n) || n < 1) throw new BadRequestException('That is not a day.');
+    return n;
   }
 
   private static text(value: unknown, what: string): string {

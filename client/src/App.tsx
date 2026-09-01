@@ -6,6 +6,7 @@ import { BottomNav, type Screen } from '@/components/lexeme/bottom-nav'
 import { Button } from '@/components/ui/button'
 import {
   endSession,
+  leaveResumed,
   openSession,
   startJourney,
   submitGrade,
@@ -13,9 +14,14 @@ import {
   useLiveSession,
   useGiven,
   useQueue,
-  usePreviousSession,
+  useUnfinishedSessions,
+  resumeSession,
+  useResumed,
+  useResumedGiven,
+  useResumedQueue,
+  useSessions,
 } from '@/lib/store'
-import { DEFAULT_DAILY, type Tier, dailyIn, dayOf } from '@/lib/words'
+import { DEFAULT_DAILY, type Tier, dayOf, dayWords } from '@/lib/words'
 import { Auth } from '@/screens/auth'
 import { Compose } from '@/screens/compose'
 import { Drill, type Grade, type Written } from '@/screens/drill'
@@ -65,8 +71,13 @@ export default function App() {
   /* The sitting still inside its 24 hours. A lapsed one never resumes: the
      queue it counted against no longer exists. */
   const session = useLiveSession()
-  /* the sitting before the live one, so Today can say what was left behind */
-  const previous = usePreviousSession()
+  const sessions = useSessions()
+  /* an earlier day opened to be finished off, with its own frozen queue */
+  const resumed = useResumed()
+  const resumedQueue = useResumedQueue()
+  const resumedGiven = useResumedGiven()
+  /* earlier days with words still unanswered, offered on Today */
+  const unfinished = useUnfinishedSessions()
 
   const [screen, setScreen] = useState<Screen>('home')
   /* the sitting a quiz is running over; null when no quiz is open */
@@ -80,6 +91,17 @@ export default function App() {
 
   /* The session owns the tier and the position, and it is dated — which is
      what makes a reload resume today and a new day start fresh. */
+  /* Which day of the journey the words come from. The live sitting knows
+     its own number; without one, the next day is the one after the last
+     sitting — the same arithmetic the server does when it opens one. So
+     day 4 serves the fourth slice, not whatever is still unmastered. */
+  const dayNumber =
+    session?.dayNumber ??
+    Math.max(
+      0,
+      ...sessions.filter((s) => s.collection === collection).map((s) => s.dayNumber),
+    ) + 1
+
   const tier = (session?.tier ?? null) as Tier | null
   const [mine, setMine] = useState<Written | null>(null)
   const [composing, setComposing] = useState(false)
@@ -88,7 +110,7 @@ export default function App() {
      would hold if you started now. Walking the frozen copy is what stops a
      word being skipped when the one before it reaches mastered. */
   const frozen = useQueue()
-  const given = useGiven()
+  const liveGiven = useGiven()
   /* Where the learner is looking, when that is not where they had got to.
      Progress stays at the furthest point reached, so stepping back to
      re-read a card does not undo the day. */
@@ -110,16 +132,26 @@ export default function App() {
         ? frozen
         : collection === null
           ? []
-          : dailyIn(words, collection, tier, daily),
-    [session, frozen, words, collection, tier, daily],
+          : dayWords(words, studySet, tier, daily, dayNumber),
+    [session, frozen, words, collection, studySet, tier, daily, dayNumber],
   )
 
-  /* where the drill had got to, kept on today's sitting so it survives a
-     reload but never leaks into tomorrow */
-  const reached = queue.length ? Math.min(session?.position ?? 0, queue.length - 1) : 0
+  /* The drill walks one queue at a time: the day in hand, or an earlier
+     sitting opened to be finished. Finishing an earlier day resumes at its
+     first unanswered word rather than making you walk what you already did. */
+  const drilling = resumed ? resumedQueue : queue
+  const given = resumed ? resumedGiven : liveGiven
+  const firstOpen = resumed
+    ? Math.max(0, resumed.queue.findIndex((q) => !q.grade))
+    : queue.length
+      ? Math.min(session?.position ?? 0, queue.length - 1)
+      : 0
+  const reached = firstOpen
   const position = looking ?? reached
-  const card = queue.length ? queue[position] : undefined
-  const done = Boolean(session && queue.length > 0 && session.position >= queue.length)
+  const card = drilling.length ? drilling[position] : undefined
+  const done = resumed
+    ? resumed.queue.every((q) => q.grade)
+    : Boolean(session && queue.length > 0 && session.position >= queue.length)
 
   function begin(id: string, rate: number) {
     /* startJourney keeps the day count when reopening the same collection */
@@ -134,7 +166,7 @@ export default function App() {
     if (collection) {
       /* hand over the queue itself; the server keeps the order so grading
          a word to mastered cannot reindex what is still to come */
-      const queued = dailyIn(words, studySet, chosen, daily).map((w) => w.id)
+      const queued = dayWords(words, studySet, chosen, daily, dayNumber).map((w) => w.id)
       void openSession(collection, chosen, queued)
     }
     setScreen('drill')
@@ -143,18 +175,33 @@ export default function App() {
   function advance(grade: Grade) {
     setMine(null)
     if (!card) return
+    /* an earlier day's grade belongs to that day's tally, not to today's */
+    const day = resumed?.dayNumber
     /* re-grading an earlier card corrects it and returns you to where you
        were, rather than walking the rest of the sitting again */
     if (looking !== null) {
-      void submitGrade(card, grade, tier)
+      void submitGrade(card, grade, tier, day)
       setLooking(looking + 1 <= reached ? looking + 1 : null)
       return
     }
     /* One call records the grade, moves the word's mastery and advances
        the sitting — so the tally can never claim more than was reviewed. */
-    void submitGrade(card, grade, tier).then(() => {
-      if (collection && position + 1 >= queue.length) void endSession(collection)
+    void submitGrade(card, grade, tier, day).then(() => {
+      if (!resumed && collection && position + 1 >= drilling.length) void endSession(collection)
     })
+  }
+
+  /* Opens an earlier sitting to finish off, and drops straight into it. */
+  function resume(day: number) {
+    setMine(null)
+    setLooking(null)
+    void resumeSession(day).then((ok) => ok && setScreen('drill'))
+  }
+
+  function closeResumed() {
+    leaveResumed()
+    setLooking(null)
+    setScreen('today')
   }
 
   const pickFirst = (
@@ -240,7 +287,9 @@ export default function App() {
               daily={daily}
               startedAt={startedAt}
               session={session}
-              previous={previous}
+              dayNumber={dayNumber}
+              unfinished={unfinished}
+              onResume={resume}
               onStart={startSession}
               onQuiz={() => session && setQuizDay(session.dayNumber)}
             />
@@ -251,8 +300,22 @@ export default function App() {
             pickFirst
           ) : done ? (
             <Notice
-              title="Today's words are done."
-              body="Come back tomorrow and the next set will be waiting. Anything you missed comes back first."
+              title={resumed ? `Day ${resumed.dayNumber} is finished.` : "Today's words are done."}
+              body={
+                resumed
+                  ? 'That sitting is complete. Back to the day you are on.'
+                  : 'Come back tomorrow and the next set will be waiting.'
+              }
+              action={
+                resumed ? (
+                  <Button
+                    onClick={closeResumed}
+                    className="press bg-accent text-accent-fg glow-accent h-auto rounded-[18px] px-5 py-3 text-sm font-semibold"
+                  >
+                    Back to today
+                  </Button>
+                ) : undefined
+              }
             />
           ) : card ? (
             <Drill
@@ -261,8 +324,9 @@ export default function App() {
               collections={collections}
               mine={mine}
               position={position}
-              total={queue.length}
-              onLeave={() => setScreen('today')}
+              total={drilling.length}
+              finishing={resumed?.dayNumber}
+              onLeave={resumed ? closeResumed : () => setScreen('today')}
               onCompose={() => setComposing(true)}
               onNext={advance}
               given={card ? given[card.id] : undefined}
