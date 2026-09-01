@@ -156,6 +156,9 @@ export function Today({
               <ul className="fade border-hairline border-t">
                 {past.map((s) => {
                   const left = Math.max(0, s.planned - s.reviewed)
+                  /* a sitting that never froze a queue still reviewed what
+                     it reviewed, so count against that rather than zero */
+                  const total = Math.max(s.planned, s.reviewed)
                   return (
                     <li
                       key={s.dayNumber}
@@ -165,7 +168,7 @@ export function Today({
                         <p className="text-fg text-[12.5px] font-medium">
                           Day {s.dayNumber}
                           <span className="text-fg-muted font-data ml-2 text-[10.5px]">
-                            {s.reviewed} of {s.planned}
+                            {s.reviewed} of {total}
                           </span>
                         </p>
                         <div className="bg-sunken mt-1.5 h-1 overflow-hidden rounded-full">
@@ -175,7 +178,7 @@ export function Today({
                               left === 0 ? 'bg-know glow-know' : 'bg-hue glow-hue',
                             )}
                             style={{
-                              width: `${s.planned ? (s.reviewed / s.planned) * 100 : 0}%`,
+                              width: `${total ? (s.reviewed / total) * 100 : 0}%`,
                             }}
                           />
                         </div>

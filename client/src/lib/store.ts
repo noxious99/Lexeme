@@ -238,8 +238,13 @@ export function useLiveSession(): Session | null {
  *
  * A journey moves on whether or not a day was completed, so this is both
  * the record of what happened and the only way back into a day that was
- * left part-way. Sittings that never froze a queue are left out: there is
- * nothing in them to show and nothing to reopen.
+ * left part-way.
+ *
+ * Every sitting that anything happened in is listed, including one that
+ * never froze a queue — a word can be graded without a queue ever being
+ * opened, and such a day still counted towards the day number. Leaving it
+ * out made the header disagree with the list: day 3, with one day behind
+ * it. Only a sitting where nothing at all happened is dropped.
  */
 export function usePastSessions(): Session[] {
   const { sessions, journey } = useStore()
@@ -250,7 +255,7 @@ export function usePastSessions(): Session[] {
   const mine = sessions.filter((s) => s.collection === journey.collection)
   const live = mine.find((s) => Date.parse(s.endsAt) > now)
   return mine
-    .filter((s) => s !== live && s.planned > 0)
+    .filter((s) => s !== live && (s.planned > 0 || s.reviewed > 0))
     .sort((a, b) => b.dayNumber - a.dayNumber)
 }
 
