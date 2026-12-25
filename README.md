@@ -2,8 +2,9 @@
 
 # lexe.me
 
-**GRE vocabulary, one word at a time.**
+**AI-powered GRE vocabulary, one word at a time.**
 
+[![AI-powered](https://img.shields.io/badge/AI--powered-Gemini-8E75F0.svg?logo=googlegemini&logoColor=white)](#ai-that-reads-what-you-write)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![React](https://img.shields.io/badge/React-19-149ECA.svg?logo=react&logoColor=white)](https://react.dev)
 [![NestJS](https://img.shields.io/badge/NestJS-12-E0234E.svg?logo=nestjs&logoColor=white)](https://nestjs.com)
@@ -13,7 +14,7 @@
 
 </div>
 
-lexe.me is a free, open-source app for learning GRE vocabulary. Every word is a
+lexe.me is a free, open-source, AI-powered app for learning GRE vocabulary. Every word is a
 star in one night sky: it shines while you remember it and fades as you forget
 it. You say how many minutes you have, and the app picks the words that need
 them. It runs in the browser, on a phone or a computer.
@@ -36,6 +37,7 @@ them. It runs in the browser, on a phone or a computer.
 ## Contents
 
 - [What it offers](#what-it-offers)
+- [AI that reads what you write](#ai-that-reads-what-you-write)
 - [How to use it](#how-to-use-it)
 - [How it works](#how-it-works)
 - [Run it yourself](#run-it-yourself)
@@ -65,10 +67,47 @@ them. It runs in the browser, on a phone or a computer.
 - **Reading help.** Paste an article and your words light up in it. Add any word
   you did not know, along with the sentence you found it in.
 - **Listening**, for when your hands are busy.
-- **Your own sentences and memory hooks**, saved with the word. An optional AI
-  check looks at whether you used the word correctly.
+- **AI feedback on your writing.** Use a word in a sentence and the AI tells you
+  whether you used it well, and how to make it stronger.
+- **AI answers about any word.** Ask how it differs from a similar word, how to
+  remember it, or anything else about using it.
+- **Your own sentences and memory hooks**, saved with the word and shown on its
+  card.
 - **No sign-up needed to start**, and answers are kept on your device until they
   can be saved if the connection drops.
+
+## AI that reads what you write
+
+Recognising a word is easier than using it. These two features work on the
+harder part.
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/screenshots/ai-check.png" alt="AI feedback on the sentence 'The man at the party was very laconic', with a stronger version"><br><sub><b>Write a sentence.</b> A correct sentence can still prove nothing. The AI says so, and shows a stronger one.</sub></td>
+<td width="50%" valign="top"><img src="docs/screenshots/ai-ask.png" alt="An AI answer explaining how laconic differs from reticent"><br><sub><b>Ask about a word.</b> A short, direct answer, right where you are studying.</sub></td>
+</tr>
+</table>
+
+**Write a sentence.** Open any word and tap *Write a sentence*, or take the
+suggestion at the end of a sitting. The AI checks three things:
+
+| Check | What it asks |
+|---|---|
+| Right meaning | Did you use a meaning the word really has? |
+| Context earns it | Could a reader work out the word from your sentence? |
+| Reads naturally | Would a fluent writer put it this way? |
+
+If something needs work, it rewrites your idea in a stronger form. Keep your
+sentence and it appears on the word's card the next time it comes up.
+
+**Ask about a word.** Open any word and scroll to *Ask about*. Tap a suggested
+question, or type your own: how it differs from a near-synonym, how to remember
+it, whether a phrase sounds right.
+
+**Good to know.** The AI is Google's Gemini. The word, its meaning and what you
+type are sent to it; your name and email are not. It can be wrong, and the app
+says so. It does not decide when a word comes back: only your own grades and
+answers do. If it cannot be reached, everything else still works.
 
 ## How to use it
 
@@ -178,7 +217,7 @@ Server environment, all in `server/.env` — see `.env.example`.
 | `PORT` | no | Defaults to `3000`; your host usually sets it. |
 | `SEED_USER_*` | no | The account `npm run db:seed` creates. |
 | `GEMINI_API_KEY` | no | Enables the sentence checker and questions about a word, and lets the quiz bank top itself up. Without it the checker answers 503 and the client falls back to an offline check. |
-| `GEMINI_BASE_URL`, `GEMINI_MODEL` | no | Overrides; defaults are the public endpoint and `gemini-3.5-flash`. |
+| `GEMINI_BASE_URL`, `GEMINI_MODEL` | no | Overrides; the defaults are the public endpoint and `gemini-3.5-flash-lite`, falling back to other models when it is busy or out of quota. |
 
 The app fails at boot rather than on first request if a required variable is
 missing — a missing secret should stop the process, not surface as a 500 the
