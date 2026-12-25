@@ -1,4 +1,4 @@
-import type { SessionDto } from '../study/study.types.js';
+import type { MemoryDto, SessionDto } from '../study/study.types.js';
 
 /**
  * The wire shapes the client consumes. They mirror `client/src/lib/words.ts`
@@ -24,6 +24,12 @@ export type WordDto = {
   family: string[];
   hasEtymology: boolean;
   audio: string;
+  /** what this learner remembers of it */
+  memory: MemoryDto;
+  /** the learner's own hook for it, empty if they have not written one */
+  note: string;
+  /** the last sentence they wrote with it, empty if none */
+  mine: string;
 };
 
 export type CollectionDto = {
@@ -36,15 +42,6 @@ export type CollectionDto = {
   own: boolean;
 };
 
-export type MissDto = { word: string; note: string; ago: string };
-export type RootDto = {
-  root: string;
-  gloss: string;
-  have: number;
-  total: number;
-  hue: string;
-};
-
 /** What the learner has committed to: which list, how much a day, and how
     far in they are. Null when they have not started one. */
 export type JourneyDto = {
@@ -52,23 +49,14 @@ export type JourneyDto = {
   daily: number;
   /** ISO date; day 1 of this journey */
   startedAt: string;
-  position: number;
-  /** the tier the session was filtered to, or null for all of them */
-  tier: number | null;
+  /** the day of the exam as YYYY-MM-DD, or null if none is booked */
+  examOn: string | null;
 };
 
 export type BootstrapDto = {
   collections: CollectionDto[];
   words: WordDto[];
-  roots: RootDto[];
-  misses: MissDto[];
   journey: JourneyDto | null;
   /** every sitting behind you, newest first; the first is today's if there is one */
   sessions: SessionDto[];
-  /** the live sitting's frozen queue in order, with the grade given to
-      each so far — what the drill walks, forwards and back */
-  queue: { word: string; grade: string | null }[];
-  /** every word already handed out in some sitting, so the next day can be
-      the next words this learner has not met rather than an arithmetic guess */
-  served: string[];
 };

@@ -1,13 +1,15 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 
 import { PrismaService } from '../prisma/prisma.service.js';
-import { nextMastery } from '../study/study.types.js';
+import { daysBetween, dueAfter, masteryOf, review } from '../study/memory.js';
 import { QuestionWriterService } from './question-writer.service.js';
 
 /** How deep a word's pool is kept for a shared collection. */
 const POOL = 6;
 /** A word only one person will ever see does not need six. */
 const OWN_POOL = 2;
+/** How many questions a paper over everything met runs to. */
+const PAPER = 10;
 
 export type QuizOptionDto = {
   id: string;
@@ -30,6 +32,16 @@ export type QuizDto = {
   dayNumber: number;
   total: number;
   questions: QuizQuestionDto[];
+};
+
+/** A question used inside a sitting. It carries its own answers, because the
+    client marks it on the spot and grades the word like any other card. */
+export type PracticeDto = {
+  word: string;
+  kind: 'COMPLETION' | 'EQUIVALENCE';
+  stem: string;
+  pick: number;
+  options: { id: string; text: string; correct: boolean; why: string }[];
 };
 
 export type MarkedDto = {
@@ -99,7 +111,7 @@ export class QuizService {
       }
     }
     if (!chosen.length) {
-      throw new BadRequestException('No questions are ready for these words yet.');
+      throw new BadRequestException('The question bank has not reached these words.');
     }
 
     const attempt = await this.prisma.quizAttempt.create({
@@ -111,6 +123,59 @@ export class QuizService {
       dayNumber: session.dayNumber,
       total: chosen.length,
       questions: chosen.map((c) => c.question),
+    };
+  }
+
+  /**
+   * Builds a paper from every word this learner has met.
+   *
+   * One day's words often have no questions, because the bank covers only part
+   * of the list. Across everything met there is nearly always something to ask.
+   * Words with a question not yet answered go first.
+   */
+  async startOverMet(userId: string): Promise<QuizDto> {
+    /* an attempt belongs to a sitting, so it goes under the latest one */
+    const session = await this.prisma.studySession.findFirst({
+      where: { userId },
+      orderBy: { startedAt: 'desc' },
+      select: { id: true, dayNumber: true },
+    });
+    if (!session) {
+      throw new BadRequestException('Do a sitting first, then there is something to ask.');
+    }
+    const [words, answers] = await Promise.all([
+      this.prisma.word.findMany({
+        where: {
+          progress: { some: { userId, reps: { gt: 0 } } },
+          questions: { some: {} },
+          collection: { OR: [{ ownerId: null }, { ownerId: userId }] },
+        },
+        select: { id: true, word: true, questions: { select: { id: true } } },
+      }),
+      this.prisma.quizAnswer.findMany({
+        where: { attempt: { userId } },
+        select: { questionId: true },
+      }),
+    ]);
+    const seen = new Set(answers.map((a) => a.questionId));
+    const unseen = (w: (typeof words)[number]) => w.questions.some((q) => !seen.has(q.id));
+    const chosen = QuizService.shuffle(words)
+      .sort((a, b) => Number(unseen(b)) - Number(unseen(a)))
+      .slice(0, PAPER);
+    const questions = (
+      await Promise.all(chosen.map((w) => this.pick(userId, w.id, w.word, seen)))
+    ).filter((q) => q !== null);
+    if (!questions.length) {
+      throw new BadRequestException('The question bank has not reached the words you have met.');
+    }
+    const attempt = await this.prisma.quizAttempt.create({
+      data: { userId, sessionId: session.id, total: questions.length },
+    });
+    return {
+      attempt: attempt.id,
+      dayNumber: session.dayNumber,
+      total: questions.length,
+      questions,
     };
   }
 
@@ -147,6 +212,48 @@ export class QuizService {
         /* the quiz will top up on demand if this never finished */
       }
     })();
+  }
+
+  /**
+   * One question for each of these words that has any, for use as a card.
+   *
+   * Prefers what this learner has not been asked, then picks at random, and
+   * leaves out words with no question rather than writing one now: the sitting
+   * has other ways to ask, and nobody should wait on a model mid-flow.
+   */
+  async practice(userId: string, wordIds: string[]): Promise<PracticeDto[]> {
+    if (!wordIds.length) return [];
+    this.warm(userId, wordIds);
+    const [pool, answered] = await Promise.all([
+      this.prisma.question.findMany({
+        where: {
+          wordId: { in: wordIds },
+          word: { collection: { OR: [{ ownerId: null }, { ownerId: userId }] } },
+        },
+        include: { options: { orderBy: { position: 'asc' } } },
+      }),
+      this.prisma.quizAnswer.findMany({
+        where: { attempt: { userId }, question: { wordId: { in: wordIds } } },
+        select: { questionId: true },
+      }),
+    ]);
+    const seen = new Set(answered.map((a) => a.questionId));
+    const chosen = new Map<string, (typeof pool)[number]>();
+    for (const q of QuizService.shuffle(pool)) {
+      const have = chosen.get(q.wordId);
+      if (!have || (seen.has(have.id) && !seen.has(q.id))) chosen.set(q.wordId, q);
+    }
+    return [...chosen.values()].map((q) => {
+      return {
+        word: q.wordId,
+        kind: q.kind,
+        stem: q.stem,
+        pick: q.kind === 'EQUIVALENCE' ? 2 : 1,
+        options: QuizService.shuffle(
+          q.options.map((o) => ({ id: o.id, text: o.text, correct: o.isCorrect, why: o.why ?? '' })),
+        ),
+      };
+    });
   }
 
   /** Tops up any word whose unseen pool has run out, in one batch. */
@@ -264,15 +371,29 @@ export class QuizService {
        also promoted would let someone climb by guessing. */
     let mastery: number | null = null;
     if (!correct) {
-      const existing = await this.prisma.userWordProgress.findUnique({
-        where: { userId_wordId: { userId, wordId: question.wordId } },
-        select: { mastery: true },
-      });
-      mastery = nextMastery(existing?.mastery ?? 0, 'miss');
+      const now = new Date();
+      const key = { userId_wordId: { userId, wordId: question.wordId } };
+      const was = await this.prisma.userWordProgress.findUnique({ where: key });
+      const after = review(
+        was?.stability != null && was.difficulty != null
+          ? { stability: was.stability, difficulty: was.difficulty }
+          : null,
+        was?.lastReviewedAt ? daysBetween(was.lastReviewedAt, now) : 0,
+        'miss',
+      );
+      mastery = masteryOf(after.stability);
+      const next = {
+        ...after,
+        mastery,
+        dueAt: dueAfter(now, after.stability),
+        reps: (was?.reps ?? 0) + 1,
+        missCount: (was?.missCount ?? 0) + 1,
+        lastReviewedAt: now,
+      };
       await this.prisma.userWordProgress.upsert({
-        where: { userId_wordId: { userId, wordId: question.wordId } },
-        create: { userId, wordId: question.wordId, mastery, missCount: 1, lastReviewedAt: new Date() },
-        update: { mastery, missCount: { increment: 1 }, lastReviewedAt: new Date() },
+        where: key,
+        create: { userId, wordId: question.wordId, ...next },
+        update: next,
       });
     }
 
