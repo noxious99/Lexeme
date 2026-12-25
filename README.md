@@ -13,94 +13,114 @@
 
 </div>
 
-A word is worth knowing when you can use it. lexe.me shows where each word comes
-from — the root split under braces, the story behind it, the family it belongs
-to — then asks you to write a sentence with it, and checks that sentence for the
-three ways a freshly learned word actually goes wrong.
+lexe.me is a free, open-source app for learning GRE vocabulary. Every word is a
+star in one night sky: it shines while you remember it and fades as you forget
+it. You say how many minutes you have, and the app picks the words that need
+them. It runs in the browser, on a phone or a computer.
 
----
+<table>
+<tr>
+<td width="25%" valign="top"><img src="docs/screenshots/now.png" alt="The Now screen: 68 words are fading, with a dial for how many minutes to study"><br><sub><b>Now.</b> Say how long you have, and start.</sub></td>
+<td width="25%" valign="top"><img src="docs/screenshots/meet.png" alt="A new word shown in a sentence with three possible meanings"><br><sub><b>Meet.</b> Guess a new word from its sentence.</sub></td>
+<td width="25%" valign="top"><img src="docs/screenshots/recall.png" alt="A word turned over, with four buttons showing when it would come back"><br><sub><b>Recall.</b> Say how well you knew it.</sub></td>
+<td width="25%" valign="top"><img src="docs/screenshots/use.png" alt="A sentence with a blank and four words to choose from"><br><sub><b>Use.</b> Older words come back in a sentence.</sub></td>
+</tr>
+<tr>
+<td width="25%" valign="top"><img src="docs/screenshots/sky.png" alt="Words as stars, grouped into named constellations around a half-lit moon"><br><sub><b>Sky.</b> Every word, grouped by meaning.</sub></td>
+<td width="25%" valign="top"><img src="docs/screenshots/entry.png" alt="The entry for obdurate: meaning, example and root split"><br><sub><b>Entry.</b> Meaning, roots, related words.</sub></td>
+<td width="25%" valign="top"><img src="docs/screenshots/read.png" alt="A passage with known words lit up in colour"><br><sub><b>Read.</b> Your words, lit up in any text.</sub></td>
+<td width="25%" valign="top"><img src="docs/screenshots/you.png" alt="Totals of words met and held, the exam date, and past days"><br><sub><b>You.</b> Your progress and past days.</sub></td>
+</tr>
+</table>
 
 ## Contents
 
-- [Why another vocabulary app](#why-another-vocabulary-app)
-- [Features](#features)
-- [The model](#the-model)
-- [Screens](#screens)
-- [Getting started](#getting-started)
+- [What it offers](#what-it-offers)
+- [How to use it](#how-to-use-it)
+- [How it works](#how-it-works)
+- [Run it yourself](#run-it-yourself)
 - [Configuration](#configuration)
 - [Deployment](#deployment)
 - [Project layout](#project-layout)
-- [Moonlit, the design system](#moonlit-the-design-system)
+- [Design](#design)
 - [Development](#development)
 - [Contributing](#contributing)
 - [Roadmap](#roadmap)
 - [License](#license)
 
-## Why another vocabulary app
+## What it offers
 
-Most of them are a deck of cards with a definition on the back. That teaches you
-to recognise a word, which is not the same as knowing one — and recognition is
-exactly what a GRE question is built to defeat.
+- **431 GRE words**, each with its meaning and an example, and many with
+  pronunciation, roots and the story behind them.
+- **A plan made for you.** Set the minutes you have, from 2 to 45, and the app
+  chooses what to review and what is new. Add your exam date and it works out
+  how many new words a day you need.
+- **Reviews that arrive on time.** A word comes back when you are about to forget
+  it, and the gaps grow as you keep remembering it.
+- **A map of what you know.** Words with similar meanings sit together, and
+  opposites sit across from each other. Move the slider to see what would fade
+  by your exam if you stopped today.
+- **Practice in context.** New words are guessed from a sentence, older ones are
+  asked for in a sentence, and there are exam-style questions with explanations.
+- **Reading help.** Paste an article and your words light up in it. Add any word
+  you did not know, along with the sentence you found it in.
+- **Listening**, for when your hands are busy.
+- **Your own sentences and memory hooks**, saved with the word. An optional AI
+  check looks at whether you used the word correctly.
+- **No sign-up needed to start**, and answers are kept on your device until they
+  can be saved if the connection drops.
 
-lexe.me is built around three convictions:
+## How to use it
 
-- **A definition is the least interesting thing about a word.** Where it came
-  from and what it is related to is what makes it stick, so every entry carries
-  its root split, its origin and its family.
-- **You do not know a word until you have used it.** Writing a sentence is part
-  of the loop, not an optional extra, and it is checked for sense, register and
-  idiom rather than just spelling.
-- **A day is a day of *your* journey.** A sitting runs for 24 hours from when
-  you opened it, so starting at 11pm does not cost you a day.
+1. **Start.** Tap *Start learning* to begin as a guest, or create an account with
+   an email. Set your exam date if you have one, or skip it.
+2. **Choose your time.** On *Now*, drag the dial to the minutes you have and press
+   *Start*. The highlighted mark on the dial is the time that keeps you on pace.
+3. **Meet new words.** Read the sentence and guess the meaning. A wrong guess
+   costs nothing. The word comes back a few cards later to see if it stayed.
+4. **Grade yourself honestly.** Say the meaning in your head, turn the card over,
+   then choose:
 
-## Features
+   | Grade | Swipe | Key | When to use it |
+   |---|---|---|---|
+   | Lost it | left | ← | You did not remember |
+   | Barely | down | ↓ | You got there with effort |
+   | Knew it | right | → | You remembered |
+   | Instantly | up | ↑ | You did not have to think |
 
-- **Collections you commit to** — GRE Essentials to begin with, plus a list of
-  your own that grows as you add words.
-- **A daily sitting** that survives a reload, a closed tab and a lapsed night.
-  Come back mid-queue and it is where you left it.
-- **Etymology-first cards** — root split, origin story, word family and
-  pronunciation, not just a gloss.
-- **Sentence composition**, checked for the three failure modes of a new word:
-  wrong sense, wrong register, broken idiom.
-- **GRE-style quizzes** over a sitting's words — text completion and sentence
-  equivalence, with an explanation for *every* option, including the ones you
-  did not pick.
-- **Revisit and retake** any past sitting, with different questions the second
-  time.
-- **Guest accounts** — start in one tap, claim an email later without losing a
-  thing.
-- **Mobile-first**, and a design system that carries meaning in colour and size
-  rather than decorating with it.
+   Each button shows when the word will come back. Changed your mind? Use the
+   undo arrow, or press `z`.
+5. **Come back tomorrow.** *Now* tells you how many words are fading. Those come
+   first, and new ones are added in the time that is left.
+6. **Explore.** Open *Sky* to browse and search, *Read* to study from your own
+   text, and *You* to see your progress, change your exam date or test yourself
+   on a past day.
 
-## The model
+If you started as a guest, add an email under *You*. A guest account can only be
+picked up again in the same browser.
 
-A **collection** is a list you commit to: GRE Essentials, or your own reading, or
-whatever gets added next. Starting one is two decisions — which list, and how
-many words a day — and both are made on Home. Everything after that is
-downstream of them.
+On a computer, `space` turns a card, the number keys pick an answer and `Esc`
+leaves.
 
-Inside a collection, a **tier** is the importance band the list assigns. Tier
-carries hue, so colour means *how much does this word matter*. **Mastery**
-carries size and weight, so size means *how much of your attention does it want
-tonight*. They are deliberately different channels, which is what lets the wall
-on Today show both at once.
+## How it works
 
-A **sitting** is one day of a journey. It lasts 24 hours from the moment it
-opens, and its queue is frozen when it does — so grading a word to mastered
-cannot quietly reindex the words you had not reached yet.
+**Memory.** Each word has a stability and a difficulty, updated on every grade by
+[FSRS-5](https://github.com/open-spaced-repetition/fsrs4anki/wiki), an open
+spaced-repetition algorithm. From those the app estimates the chance that you
+remember the word right now. That chance is the brightness of its star, and the
+word is due when it falls to 90%.
 
-## Screens
+**A sitting.** Fading words come first, for up to 70% of the time while there are
+still new words to meet, and the new ones are spread between them. A word you
+miss comes round again before the end.
 
-| | |
-|---|---|
-| **Home** | The shelf. One card per collection, with what is inside it and how long it would take at the rate you pick. |
-| **Today** | The day's allowance, and the wall of words you are carrying. |
-| **Drill** | The queue, one card at a time: entry, etymology, then a grade. |
-| **Quiz** | GRE-style questions over a sitting's words, revisitable and retakeable. |
-| **You** | Your standing and your library, and where words get added. |
+**Pace.** With an exam date, new words are spread so that you meet the last one a
+week before. Without one, you choose how many a day.
 
-## Getting started
+**Days.** A day is 24 hours from when you started it, so studying late at night
+does not split it in two.
+
+## Run it yourself
 
 ### Prerequisites
 
@@ -157,7 +177,7 @@ Server environment, all in `server/.env` — see `.env.example`.
 | `DIRECT_DB_URI` | for migrations | Non-pooled endpoint (drop the `-pooler` suffix). Neon's pooler blocks the advisory locks Prisma Migrate needs. |
 | `PORT` | no | Defaults to `3000`; your host usually sets it. |
 | `SEED_USER_*` | no | The account `npm run db:seed` creates. |
-| `GEMINI_API_KEY` | no | Enables the sentence checker and lets the quiz bank top itself up. Without it the checker answers 503 and the client falls back to an offline check. |
+| `GEMINI_API_KEY` | no | Enables the sentence checker and questions about a word, and lets the quiz bank top itself up. Without it the checker answers 503 and the client falls back to an offline check. |
 | `GEMINI_BASE_URL`, `GEMINI_MODEL` | no | Overrides; defaults are the public endpoint and `gemini-3.5-flash`. |
 
 The app fails at boot rather than on first request if a required variable is
@@ -205,6 +225,12 @@ on the host:
 npm run db:deploy && npm run db:seed && npm run questions:seed
 ```
 
+When upgrading a deployment older than the night-sky version, run
+`npm run db:deploy` first and then deploy both halves together, because the old
+client cannot use the new API. The migration only adds to the database, and it
+turns existing progress into a starting memory. Anything studied on the old
+version after the migration is not carried over, so keep the gap short.
+
 ### The client (Vercel, or any static host)
 
 | Setting | Value |
@@ -240,42 +266,45 @@ deployments will behave as though nobody is signed in.
 ## Project layout
 
 ```
-client/   Vite + React 19 + TypeScript + Tailwind v4 + shadcn/ui
+client/   Vite + React 19 + TypeScript + Tailwind v4 + Motion
 server/   NestJS 12 + Prisma 7 + Postgres
 ```
 
 ```
 client/src/
-  styles/moonlit.css   the design system, standalone and portable
-  lib/                 the store, and every query over a list of words
-  components/lexeme/   the components whose point is size and hue
-  screens/             auth, home, today, drill, compose, quiz, you
+  styles/              the design system and the fonts
+  lib/                 the store, the memory model, the planner, the sky
+  components/lexeme/   the sky canvas, the dial, the drawer, parts of a word
+  screens/             now, sky, read, you, and what opens over them
 
 server/src/
   auth/                email + password, guest accounts, the session cookie
-  library/             collections and words, scoped to the caller
-  study/               the journey, the 24-hour sitting, grading
-  quiz/                building a quiz over a sitting, and marking it
-  compose/             the sentence checker
+  library/             collections, words, notes and sentences
+  study/               the memory model, grading and undo, the 24-hour day
+  quiz/                exam questions: choosing, marking, writing
+  compose/             the sentence checker and questions about a word
 ```
 
 Each side has its own README with the details worth knowing before editing it:
 [`client/README.md`](client/README.md) and [`server/README.md`](server/README.md).
 
-## Moonlit, the design system
+## Design
 
-The theme lives in [`client/src/styles/moonlit.css`](client/src/styles/moonlit.css)
-and is standalone — two import lines drop it into any Tailwind v4 project.
+The tokens live in [`client/src/styles/moonlit.css`](client/src/styles/moonlit.css).
 
-A deep blue-black ground carries six luminous pigments, one per tier, all inside
-an 8-point CIE L\* band so no single hue jumps off a full page. Every hue clears
-WCAG AA against canvas, surface, raised and its own tint fill.
+The ground is a clear night blue in three steps, with two signal colours, moon
+and ember, that are never used as decoration. The lowest-contrast text pair
+measures 4.7:1.
 
-Depth comes from glow rather than shadow, which is why `--bloom` is a token and
-not an effect applied by hand. An ambient `--hue` is set for a subtree with
-`hue-woad`, `hue-madder` and so on; everything inside reads `text-hue`,
-`tint-hue`, `edge-hue` or `lit-hue` and never needs to know which tier it landed
-in. That is what keeps six pigments from becoming six copies of every component.
+Words and definitions are set in **Erode** and the interface in **Synonym**, both
+by the Indian Type Foundry and loaded from [Fontshare](https://www.fontshare.com).
+Their licence does not allow passing the files on, so they are not in this
+repository. Phonetics use a small renamed subset of **Charis**, which is under
+the [SIL Open Font License](client/public/fonts/OFL.txt).
+
+The sky is one canvas that stays behind every screen. A screen says where it
+wants the camera, and the sky moves there. It draws only while something is
+moving, and holds still if the system asks for reduced motion.
 
 ## Development
 
@@ -300,8 +329,9 @@ Server-only:
 
 Issues and pull requests are welcome.
 
-**The easiest place to start is the question bank.** The quiz currently covers
-the first 72 words — three days of a journey — out of 431. Questions live in
+**The easiest place to start is the question bank.** It currently covers
+67 of the 431 words. A word without questions is asked for in its own example
+sentence instead. Questions live in
 `server/prisma/questions/*.csv`, one row per question, pipe-delimited so
 sentences need no quoting:
 
@@ -343,8 +373,7 @@ both sides, and match the surrounding style rather than introducing a new one.
 
 ## Roadmap
 
-- [ ] Quiz questions for the remaining 358 words
-- [ ] Spaced repetition across sittings, not just within one
+- [ ] Exam questions for the remaining 364 words
 - [ ] User-created collections
 - [ ] Cache pronunciation audio rather than relying on a third-party host
 - [ ] Progress export
