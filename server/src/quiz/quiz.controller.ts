@@ -15,7 +15,7 @@ import { QuizService, type MarkedDto, type QuizDto } from './quiz.service.js';
 export class QuizController {
   constructor(private readonly quiz: QuizService) {}
 
-  /** Builds a quiz over one sitting's words. */
+  /** Builds a quiz over one sitting's words, or over every word met. */
   @Post(':dayNumber')
   @HttpCode(200)
   start(
@@ -23,6 +23,7 @@ export class QuizController {
     @CurrentUserId() userId: string | null,
   ): Promise<QuizDto> {
     if (!userId) throw new UnauthorizedException('Sign in to take a quiz.');
+    if (dayNumber === 'met') return this.quiz.startOverMet(userId);
     const n = Math.trunc(Number(dayNumber));
     if (!Number.isInteger(n) || n < 1) throw new BadRequestException('That is not a day.');
     return this.quiz.start(userId, n);
