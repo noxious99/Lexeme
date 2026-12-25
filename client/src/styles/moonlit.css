@@ -1,273 +1,305 @@
 /* ============================================================
    lexe.me — Moonlit
-   Standalone theme. Tailwind v4.
 
-     @import "tailwindcss";
-     @import "./styles/moonlit.css";
+   The blue of a printed star atlas, pale ink, and two lights.
 
-   A deep blue-black ground carrying six luminous pigments. The
-   ground is dark enough that glow, not shadow, is what creates
-   depth — which is why --bloom exists as a token rather than as
-   an effect sprinkled on by hand.
+   Light is memory, and it is the only thing in the app that glows.
+     moon    a word you hold, a right answer, the way forward
+     ember   a word that is fading, or one that got away
+   Nothing else is given a colour, so whenever one of these two turns up
+   it is telling you something. Panels are flat and matt on purpose: if
+   everything glowed, the stars would mean nothing.
 
-   Audited: every hue clears WCAG AA at normal text size against
-   canvas, surface, raised, and its own tint fill. Ratios are in
-   the comments. Nothing here is decorative-only.
+   Contrast, measured on canvas / surface / raised:
+     ink    15.4 / 12.9 / 10.4      ink-2   10.7 / 8.9 / 7.2
+     ink-3   7.0 /  5.9 /  4.7      moon    14.3 / 12.0 / 9.7
+     ember   7.8 /  6.6 /  5.3      control  4.7 / 3.9 / 3.2
    ============================================================ */
 
-@layer theme {
-  :root {
-    /* ---- ground ----
-       Four depths. Depth means nesting, not importance. */
-    --canvas:  #080b14;   /* the page behind everything */
-    --surface: #0e1322;   /* cards, sheets, the default plane */
-    --raised:  #161c30;   /* inputs, anything sitting on a card */
-    --sunken:  #05070d;   /* wells, inert tracks, disabled fills */
+@theme {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
 
-    /* ---- foreground ----
-       Four steps of emphasis. Body text is never tinted with a hue. */
-    --fg:        #e8ecf7; /* headwords, headings, answers    15.7:1 on surface */
-    --fg-2:      #b3bdd4; /* definitions, running body text   9.8:1 */
-    --fg-muted:  #8592ad; /* labels, IPA, timestamps          5.9:1 */
-    --fg-faint:  #64708a; /* placeholders, unseen words       3.7:1 */
+  --color-canvas: #0b1840;
+  --color-surface: #142757;
+  --color-raised: #1e3570;
+  --color-line: #2b4585;
+  --color-control: #6f83c2;
 
-    /* ---- lines ----
-       Only --control is required to clear 3:1, because it is what
-       identifies something you can tap. Card edges stay soft. */
-    --hairline:    #161d30;  /* dividers inside a card */
-    --rule:        #222b44;  /* card and panel edges */
-    --rule-strong: #38445f;  /* drag handles, gesture bar */
-    --control:     #5a6788;  /* borders of anything interactive  3.0:1 */
+  --color-ink: #eef2ff;
+  --color-ink-2: #c0cbef;
+  --color-ink-3: #93a4d8;
 
-    /* ---- the six pigments ----
-       One per deck. All six sit inside an 8-point CIE L* band
-       (72.7 to 81.2) so no single hue jumps off a full page. */
-    --h-woad:      #7cc4ff;  /*  9.9:1 on surface  ·  moonlight blue */
-    --h-verdigris: #38d1b3;  /* 11.1:1             ·  aurora teal    */
-    --h-moss:      #8dde68;  /* 11.3:1             ·  phosphor green */
-    --h-orpiment:  #eeb845;  /* 10.2:1             ·  lamplight      */
-    --h-madder:    #ff958c;  /*  8.8:1             ·  coral          */
-    --h-logwood:   #e0a5ff;  /*  9.7:1             ·  orchid         */
+  --color-moon: #ffe9a8;
+  --color-ember: #ff9268;
+  /** text on either light */
+  --color-dark: #1a1f3d;
 
-    /* ---- derivation ratios ----
-       Soft fills and borders are mixed against the current surface
-       rather than stored, so one rule covers all six hues. */
-    --tint-soft: 14%;
-    --tint-line: 36%;
+  /* Erode sets words, and only words: headwords, definitions, sentences.
+     Synonym is the interface. Charis is for phonetics, which neither has. */
+  --font-word: 'Erode', ui-serif, Georgia, serif;
+  --font-ui: 'Synonym', ui-sans-serif, system-ui, sans-serif;
+  --font-ipa: 'Lexeme Phonetic', 'Charis SIL', 'Noto Sans', serif;
 
-    /* ---- roles ----
-       Aliases, not new colors. Three pigments do double duty,
-       which is the only reason six hues stays manageable. */
-    --accent:    var(--h-madder);     /* primary actions, sense numbers */
-    --learn:     var(--h-orpiment);   /* slipped, or merely due */
-    --know:      var(--h-verdigris);  /* held, or a correct answer */
-    --accent-fg: #0a0410;             /* text on a solid accent  9.6:1 */
-    --focus:     var(--h-woad);
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.45;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.5;
+  --text-base: 1.0625rem;
+  --text-base--line-height: 1.5;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.42;
+  --text-xl: 1.5625rem;
+  --text-xl--line-height: 1.25;
+  --text-2xl: 2.125rem;
+  --text-2xl--line-height: 1.12;
+  --text-3xl: 2.75rem;
+  --text-3xl--line-height: 1.04;
 
-    /* ---- the ambient hue ----
-       Set for a subtree with `hue-woad`, `hue-madder`, and so on. A
-       card carrying a word sets it once at the top; everything
-       inside reads text-hue, tint-hue, edge-hue, lit-hue without
-       knowing which deck it landed in. This is what keeps six
-       pigments from becoming six copies of every component. */
-    --hue: var(--accent);
+  /* where a phone turns into a desk; use-wide.ts has to agree */
+  --breakpoint-wide: 900px;
 
-    /* ---- bloom ----
-       1 here, 0 in every other lexe.me palette. Components multiply
-       their glow by it, so killing the bloom is one line and never
-       leaves a stray shadow behind. */
-    --bloom: 1;
+  /* three shapes: things you press are round, things you read from are
+     sheets, things you choose between are in the middle */
+  --radius-choice: 16px;
+  --radius-sheet: 28px;
 
-    --shadow-card:
-      0 1px 2px rgb(0 0 0 / 0.5),
-      0 0 60px -24px rgb(124 196 255 / 0.35);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@layer base {
+  * {
+    border-color: var(--color-line);
+  }
+  html {
+    font-family: var(--font-ui);
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    /* the sky is pinched and dragged; the page itself never should be */
+    overscroll-behavior: none;
+  }
+  body {
+    min-height: 100dvh;
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+  }
+  button {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: default;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 3px;
+  }
+  ::selection {
+    background: var(--color-moon);
+    color: var(--color-dark);
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
   }
 }
 
-/* ---------- Tailwind utilities ---------- */
-@theme inline {
-  --color-canvas:  var(--canvas);
-  --color-surface: var(--surface);
-  --color-raised:  var(--raised);
-  --color-sunken:  var(--sunken);
-
-  --color-fg:       var(--fg);
-  --color-fg-2:     var(--fg-2);
-  --color-fg-muted: var(--fg-muted);
-  --color-fg-faint: var(--fg-faint);
-
-  --color-hairline:    var(--hairline);
-  --color-rule:        var(--rule);
-  --color-rule-strong: var(--rule-strong);
-  --color-control:     var(--control);
-
-  --color-woad:      var(--h-woad);
-  --color-verdigris: var(--h-verdigris);
-  --color-moss:      var(--h-moss);
-  --color-orpiment:  var(--h-orpiment);
-  --color-madder:    var(--h-madder);
-  --color-logwood:   var(--h-logwood);
-
-  --color-accent:    var(--accent);
-  --color-accent-fg: var(--accent-fg);
-  --color-learn:     var(--learn);
-  --color-know:      var(--know);
-
-  /* the ambient hue, as a color. text-hue / bg-hue / border-hue and
-     every derived utility below fall out of this one line. */
-  --color-hue: var(--hue);
-
-  --font-display: "Newsreader Variable", ui-serif, Georgia, serif;
-  --font-ui:      "Archivo Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-data:    "IBM Plex Mono", ui-monospace, "SF Mono", monospace;
-
-  /* Material 3 Expressive uses shape to carry state, so the scale
-     is wide enough that a selected control can visibly relax open. */
-  --radius-slip:    3px;   /* progress segments */
-  --radius-control: 12px;  /* buttons, options, at rest */
-  --radius-card:    24px;  /* cards and panels */
-  --radius-open:    28px;  /* a control that has been chosen */
-  --radius-sheet:   30px;  /* bottom sheets, top corners only */
-
-  /* springy, with overshoot you can feel */
-  --ease-spring: cubic-bezier(.34, 1.4, .5, 1);
-}
-
-/* ---------- derived, per hue ----------
-   tint-woad, edge-madder, glow-verdigris, lit-logwood — and,
-   because --color-hue is in the theme, tint-hue / edge-hue /
-   glow-hue / lit-hue, which resolve to whatever the nearest
-   hue-* ancestor set. */
-@utility tint-* {
-  background-color: color-mix(in oklab, --value(--color-*) var(--tint-soft), var(--surface));
-}
-@utility edge-* {
-  border-color: color-mix(in oklab, --value(--color-*) var(--tint-line), var(--surface));
-}
-@utility glow-* {
-  box-shadow:
-    0 0 calc(28px * var(--bloom)) calc(-8px * var(--bloom))
-    color-mix(in oklab, --value(--color-*) 55%, transparent);
-}
-@utility lit-* {
-  text-shadow: 0 0 calc(20px * var(--bloom))
-    color-mix(in oklab, --value(--color-*) var(--lit-strength, 45%), transparent);
-}
-/* Half-lit. For hued text that is present but not what you are being
-   asked to look at — a mastered word on the wall, a root label. */
-@utility lit-dim {
-  --lit-strength: 22%;
-}
-
-/* the wide, low, ambient version — a card lit from inside rather
-   than an edge picked out. Used once per surface, never twice. */
-@utility bloom-* {
-  box-shadow:
-    0 0 calc(80px * var(--bloom)) calc(-34px * var(--bloom))
-    color-mix(in oklab, --value(--color-*) 55%, transparent);
-}
-
-/* set the ambient hue for a subtree: hue-woad, hue-madder, hue-accent */
-@utility hue-* {
-  --hue: --value(--color-*);
-}
-
-/* ---------- components ---------- */
 @layer components {
   .btn {
-    @apply font-ui inline-flex items-center justify-center gap-2
-           rounded-control px-4 py-2 text-sm font-medium;
-    transition: background-color .2s, color .2s, border-color .2s,
-                border-radius .42s var(--ease-spring),
-                transform .42s var(--ease-spring);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 48px;
+    padding: 0.625rem 1.25rem;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    font-weight: 600;
+    line-height: 1.25;
+    text-align: center;
+    transition:
+      background-color 0.18s,
+      border-color 0.18s,
+      color 0.18s,
+      opacity 0.18s,
+      scale 0.18s var(--ease-out);
   }
-  .btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-  .btn:active { transform: scale(.96); }
-
-  .btn-primary {
-    @apply bg-accent text-accent-fg glow-accent;
+  .btn:active:not(:disabled) {
+    scale: 0.97;
   }
-  .btn-primary:hover { background: color-mix(in oklab, var(--accent) 88%, white); }
-
-  .btn-quiet { @apply bg-surface text-fg border border-control hover:bg-sunken; }
-  .btn-ghost { @apply text-fg-muted hover:text-fg hover:bg-sunken; }
-
-  /* shape carries selection: a chosen control relaxes open and widens */
-  .btn[aria-pressed="true"] { @apply rounded-open; flex: 1.6; }
-
-  .card {
-    @apply bg-surface border border-hairline rounded-card;
-    box-shadow: var(--shadow-card);
+  .btn:disabled {
+    opacity: 0.45;
+  }
+  .btn-moon {
+    background: var(--color-moon);
+    color: var(--color-dark);
+  }
+  .btn-moon:hover:not(:disabled) {
+    background: #fff3cd;
+  }
+  .btn-line {
+    border-color: var(--color-control);
+    color: var(--color-ink);
+  }
+  .btn-line:hover:not(:disabled) {
+    background: var(--color-raised);
+  }
+  .btn-quiet {
+    color: var(--color-ink-2);
+  }
+  .btn-quiet:hover:not(:disabled) {
+    color: var(--color-ink);
+    background: color-mix(in oklab, var(--color-raised) 70%, transparent);
+  }
+  /* a round target the size of a thumb, for an icon on its own */
+  .btn-icon {
+    min-height: 44px;
+    width: 44px;
+    flex-shrink: 0;
+    padding: 0;
+    color: var(--color-ink-2);
+  }
+  .btn-icon:hover:not(:disabled) {
+    color: var(--color-ink);
+    background: var(--color-raised);
   }
 
   .field {
-    @apply font-ui w-full bg-raised border border-control rounded-control
-           px-3 py-2 text-sm text-fg placeholder:text-fg-faint;
-    transition: border-color .2s;
+    width: 100%;
+    min-height: 48px;
+    padding: 0.625rem 1rem;
+    border-radius: var(--radius-choice);
+    border: 1px solid var(--color-control);
+    background: var(--color-raised);
+    color: var(--color-ink);
+    /* under 16px, iOS zooms the page when a field is focused */
+    font-size: 1rem;
+    color-scheme: dark;
   }
-  .field:focus { outline: none; border-color: var(--h-logwood); }
-
-  .chip {
-    @apply font-data inline-flex items-center gap-1.5 rounded-md border
-           px-2 py-0.5 text-[10.5px] uppercase tracking-wider;
+  .field::placeholder {
+    color: var(--color-ink-3);
+  }
+  .field:focus {
+    outline: none;
+    border-color: var(--color-moon);
   }
 
-  .eyebrow {
-    @apply font-data text-[10.5px] uppercase tracking-[0.16em] text-fg-muted;
+  .link {
+    color: var(--color-ink);
+    text-decoration: underline;
+    text-decoration-color: var(--color-control);
+    text-underline-offset: 0.2em;
+  }
+  .link:hover {
+    text-decoration-color: currentColor;
   }
 
-  /* ---------- motion ----------
-     Three jobs only. `spring` is for shape and size carrying state,
-     `press` is the tap acknowledgement, and the entrances below are
-     for content that was not on screen a moment ago. */
-  .spring {
-    transition:
-      border-radius .42s var(--ease-spring),
-      transform     .42s var(--ease-spring),
-      flex          .42s var(--ease-spring),
-      box-shadow    .34s ease,
-      background-color .28s ease,
-      border-color  .28s ease,
-      color         .28s ease;
+  .scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line) transparent;
+    overscroll-behavior: contain;
   }
-  .press { transition: transform .13s cubic-bezier(.34, 1.5, .5, 1); }
-  .press:active { transform: scale(.96); }
 
-  .tap:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 12px; }
+  /* the key that does the same as a button, where there is a keyboard */
+  .key {
+    display: none;
+    margin-left: 0.5rem;
+    font-family: var(--font-ui);
+    font-size: 0.8125rem;
+    font-weight: 400;
+    opacity: 0.7;
+  }
+  @media (hover: hover) and (pointer: fine) and (min-width: 900px) {
+    .key {
+      display: inline;
+    }
+  }
 
-  /* hide the scrollbar without losing the scroll */
-  .scr { scrollbar-width: none; }
-  .scr::-webkit-scrollbar { display: none; }
+  /* the sky thins out behind words that sit in front of it */
+  @media (max-width: 899.98px) {
+    .sky-fade {
+      background: linear-gradient(transparent, var(--color-canvas) 9rem);
+    }
+  }
 
-  .rise    { animation: lx-rise    .38s var(--ease-spring) both; }
-  .fade    { animation: lx-fade    .30s ease both; }
-  .sheetup { animation: lx-sheetup .40s cubic-bezier(.32, 1.12, .44, 1) both; }
-
-  /* M3 Expressive loading indicator: a shape that morphs while it waits */
-  .morph { animation: lx-morph 1.5s ease-in-out infinite; }
+  /* waiting: a star that comes and goes */
+  .waiting {
+    display: inline-block;
+    width: 0.625rem;
+    height: 0.625rem;
+    flex-shrink: 0;
+    border-radius: 999px;
+    background: currentColor;
+    animation: waiting 1.3s ease-in-out infinite;
+  }
 }
 
-@keyframes lx-rise {
-  from { opacity: 0; transform: translateY(12px) }
-  to   { opacity: 1; transform: none }
-}
-@keyframes lx-fade {
-  from { opacity: 0 }
-  to   { opacity: 1 }
-}
-@keyframes lx-sheetup {
-  from { transform: translateY(102%) }
-  to   { transform: none }
-}
-@keyframes lx-morph {
-  0%   { border-radius: 42% 58% 62% 38% / 48% 42% 58% 52%; transform: rotate(0deg) }
-  50%  { border-radius: 62% 38% 42% 58% / 58% 55% 45% 42%; transform: rotate(180deg) }
-  100% { border-radius: 42% 58% 62% 38% / 48% 42% 58% 52%; transform: rotate(360deg) }
+@keyframes waiting {
+  50% {
+    opacity: 0.25;
+    transform: scale(0.6);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: .01ms !important;
-    transition-duration: .01ms !important;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* the slider that winds the sky forward */
+@layer components {
+  .wind {
+    appearance: none;
+    display: block;
+    width: 100%;
+    height: 28px;
+    background: transparent;
+    cursor: grab;
+  }
+  .wind:active {
+    cursor: grabbing;
+  }
+  .wind::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 999px;
+    background: linear-gradient(
+      90deg,
+      var(--color-moon),
+      var(--color-ember) var(--at),
+      var(--color-line) var(--at)
+    );
+  }
+  .wind::-moz-range-track {
+    height: 4px;
+    border-radius: 999px;
+    background: linear-gradient(
+      90deg,
+      var(--color-moon),
+      var(--color-ember) var(--at),
+      var(--color-line) var(--at)
+    );
+  }
+  .wind::-webkit-slider-thumb {
+    appearance: none;
+    width: 24px;
+    height: 24px;
+    margin-top: -10px;
+    border-radius: 999px;
+    background: var(--color-ink);
+  }
+  .wind::-moz-range-thumb {
+    width: 24px;
+    height: 24px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--color-ink);
   }
 }

@@ -1,378 +1,320 @@
-import type * as React from 'react'
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { MotionConfig } from 'motion/react'
 
-import { AppShell } from '@/components/lexeme/app-shell'
-import { BottomNav, type Screen } from '@/components/lexeme/bottom-nav'
-import { Button } from '@/components/ui/button'
-import {
-  endSession,
-  leaveResumed,
-  openSession,
-  startJourney,
-  submitGrade,
-  useStore,
-  useLiveSession,
-  useGiven,
-  useQueue,
-  usePastSessions,
-  resumeSession,
-  startPastSession,
-  useResumed,
-  useServed,
-  useResumedGiven,
-  useResumedQueue,
-  useSessions,
-} from '@/lib/store'
-import { DEFAULT_DAILY, type Tier, dayOf, dayWords } from '@/lib/words'
+import { Drawer } from '@/components/lexeme/drawer'
+import { Nav, type Screen } from '@/components/lexeme/nav'
+import { SkyCanvas } from '@/components/lexeme/sky-canvas'
+import { type Step, byImportance, paceFor, planFor, studySet } from '@/lib/plan'
+import type { Sky, View } from '@/lib/sky'
+import { load, reload, useNow, useStore } from '@/lib/store'
+import { useWide } from '@/lib/use-wide'
+import { DEFAULT_DAILY, type Word } from '@/lib/words'
 import { Auth } from '@/screens/auth'
 import { Compose } from '@/screens/compose'
-import { Drill, type Grade, type Written } from '@/screens/drill'
-import { Home } from '@/screens/home'
+import { Entry } from '@/screens/entry'
+import { Flow, FlowEnd, type FlowResult } from '@/screens/flow'
+import { Listen } from '@/screens/listen'
+import { Now } from '@/screens/now'
 import { QuizScreen } from '@/screens/quiz'
-import { Today } from '@/screens/today'
+import { Read } from '@/screens/read'
+import { Setup } from '@/screens/setup'
+import { SkyScreen } from '@/screens/sky-screen'
 import { You } from '@/screens/you'
 
 /* ============================================================
-   Shell
+   One sky, with everything in front of it.
 
-   Four screens and one sheet. The sheet is a sibling of the screens
-   rather than a child of one, because it covers the nav as well.
-
-   Home is where a journey begins: which collection, and how many words a
-   day. Both live here rather than inside a screen, because Today and
-   Drill are downstream of the choice.
-
-   The lists come from the store, which is empty until the API answers.
-   Every screen is written to say so rather than to assume rows exist.
+   The canvas never goes away. Each screen says where it wants the camera
+   and the sky moves there, so going from one to another is a movement
+   through one place rather than a change of page.
    ============================================================ */
 
-function Notice({
-  title,
-  body,
-  action,
-}: {
-  title: string
-  body: string
-  action?: React.ReactNode
-}) {
-  return (
-    <div className="px-5 pt-10 text-center">
-      <p className="font-display text-fg text-[21px] leading-snug">{title}</p>
-      <p className="text-fg-muted mx-auto mt-2.5 max-w-[280px] text-[12.5px] leading-relaxed">
-        {body}
-      </p>
-      {action && <div className="mt-5">{action}</div>}
-    </div>
-  )
+/** What has taken over the whole screen, if anything has. */
+type Doing =
+  | { kind: 'flow'; steps: Step[]; key: number }
+  | { kind: 'end'; result: FlowResult }
+  | { kind: 'listen'; words: Word[] }
+  | { kind: 'quiz'; day: number | null }
+
+const MINUTES_KEY = 'lexe.me/minutes'
+const storedMinutes = () => {
+  try {
+    const n = Number(localStorage.getItem(MINUTES_KEY))
+    return n >= 2 && n <= 45 ? n : 10
+  } catch {
+    return 10
+  }
 }
 
 export default function App() {
-  /* everything the app is holding: whatever the API returned, plus any
-     words added on You */
-  const { account, journey, words, collections, roots, misses, loaded } = useStore()
-  /* The sitting still inside its 24 hours. A lapsed one never resumes: the
-     queue it counted against no longer exists. */
-  const session = useLiveSession()
-  const sessions = useSessions()
-  /* an earlier day opened to be finished off, with its own frozen queue */
-  const resumed = useResumed()
-  const resumedQueue = useResumedQueue()
-  const resumedGiven = useResumedGiven()
-  /* the days behind this one, for the record and for finishing off */
-  const past = usePastSessions()
+  const store = useStore()
+  const { account, journey, sessions, collections } = store
+  const now = useNow()
+  const wide = useWide()
 
-  const [screen, setScreen] = useState<Screen>('home')
-  /* the sitting a quiz is running over; null when no quiz is open */
-  const [quizDay, setQuizDay] = useState<number | null>(null)
+  const [screen, setScreen] = useState<Screen>('now')
+  const [doing, setDoing] = useState<Doing | null>(null)
+  const [star, setStar] = useState<string | null>(null)
+  const [entry, setEntry] = useState<string | null>(null)
+  const [writing, setWriting] = useState<string | null>(null)
+  const [days, setDays] = useState(0)
+  const [minutes, setMinutes] = useState(storedMinutes)
+  const sky = useRef<Sky | null>(null)
+  const onReady = useCallback((s: Sky | null) => void (sky.current = s), [])
 
-  /* The journey lives on the server, so a reload lands you back where you
-     were rather than on "you haven't started a collection yet". */
-  const collection = journey?.collection ?? null
-  const daily = journey?.daily ?? DEFAULT_DAILY
-  const startedAt = journey ? new Date(journey.startedAt) : null
+  const own = collections.find((c) => c.own)?.id ?? null
+  /* before a list is chosen, the sky shows what there is to choose */
+  const list = journey?.collection ?? collections.find((c) => !c.own)?.id ?? ''
+  const words = useMemo(() => studySet(store.words, list, own), [store.words, list, own])
 
-  /* The session owns the tier and the position, and it is dated — which is
-     what makes a reload resume today and a new day start fresh. */
-  /* Which day of the journey the words come from. The live sitting knows
-     its own number; without one, the next day is the one after the last
-     sitting — the same arithmetic the server does when it opens one. So
-     day 4 serves the fourth slice, not whatever is still unmastered. */
-  const mySessions = sessions.filter((s) => s.collection === collection)
-  const dayNumber = session?.dayNumber ?? Math.max(0, ...mySessions.map((s) => s.dayNumber)) + 1
-
-  const tier = (session?.tier ?? null) as Tier | null
-  const [mine, setMine] = useState<Written | null>(null)
-  const [composing, setComposing] = useState(false)
-
-  /* The sitting's frozen queue when one is open, otherwise what the day
-     would hold if you started now. Walking the frozen copy is what stops a
-     word being skipped when the one before it reaches mastered. */
-  const frozen = useQueue()
-  const liveGiven = useGiven()
-  /* what has already been handed out, in any sitting — the day's words are
-     the next ones after these, which no arithmetic on the day number can
-     tell you once a rate has changed or a queue was not a clean slice */
-  const served = useServed()
-  /* Where the learner is looking, when that is not where they had got to.
-     Progress stays at the furthest point reached, so stepping back to
-     re-read a card does not undo the day. */
-  const [looking, setLooking] = useState<number | null>(null)
-  /* What a session is drawn from: the collection you are on, plus your own
-     words — so a word you added is practised inside whatever journey you
-     are running rather than waiting for a journey of its own. */
-  const studySet = useMemo(
-    () =>
-      collection === null
-        ? []
-        : [collection, ...collections.filter((c) => c.own).map((c) => c.id)],
-    [collection, collections],
+  const live = sessions.find((s) => s.collection === list && Date.parse(s.endsAt) > now)
+  const latest = sessions.find((s) => s.collection === list && s.reviewed > 0)
+  const metToday = useMemo(() => {
+    if (!live) return 0
+    const since = Date.parse(live.startedAt)
+    return words.filter((w) => w.memory.reps === 1 && Date.parse(w.memory.last!) >= since).length
+  }, [words, live])
+  const pace = useMemo(
+    () => paceFor(words, journey?.daily ?? DEFAULT_DAILY, journey?.examOn ?? null, metToday, now),
+    [words, journey, metToday, now],
   )
 
-  const queue = useMemo(
-    () =>
-      session && frozen.length
-        ? frozen
-        : collection === null
-          ? []
-          : dayWords(words, studySet, tier, daily, served),
-    [session, frozen, words, collection, studySet, tier, daily, served],
-  )
+  const wandering = Boolean(account && journey) && screen === 'sky' && !doing
 
-  /* The drill walks one queue at a time: the day in hand, or an earlier
-     sitting opened to be finished. Finishing an earlier day resumes at its
-     first unanswered word rather than making you walk what you already did. */
-  const drilling = resumed ? resumedQueue : queue
-  const given = resumed ? resumedGiven : liveGiven
-  const firstOpen = resumed
-    ? Math.max(0, resumed.queue.findIndex((q) => !q.grade))
-    : queue.length
-      ? Math.min(session?.position ?? 0, queue.length - 1)
-      : 0
-  const reached = firstOpen
-  const position = looking ?? reached
-  const card = drilling.length ? drilling[position] : undefined
-  const done = resumed
-    ? resumed.queue.every((q) => q.grade)
-    : Boolean(session && queue.length > 0 && session.position >= queue.length)
+  const view = useMemo((): View => {
+    if (doing?.kind === 'flow' || doing?.kind === 'listen')
+      return star
+        ? { kind: 'star', id: star, x: 0.5, y: doing.kind === 'listen' ? 0.17 : innerHeight <= 700 ? 0.125 : 0.2, zoom: 2.1 }
+        : { kind: 'whole', x: 0.5, y: 0.3, size: 2 }
+    if (doing?.kind === 'end') return { kind: 'whole', x: 0.5, y: 0.17, size: wide ? 0.9 : 1.05 }
+    if (wandering) return { kind: 'free' }
+    /* behind reading, only the outskirts: no moon under the text */
+    if (account && journey && (screen === 'read' || screen === 'you'))
+      return { kind: 'whole', x: 0.5, y: -0.25, size: 1.9 }
+    if (wide) return { kind: 'whole', x: 0.68, y: 0.5, size: 0.98 }
+    return { kind: 'whole', x: 0.5, y: 0.17, size: 1.12 }
+  }, [doing, star, wandering, wide, screen, account, journey])
 
-  function begin(id: string, rate: number) {
-    /* startJourney keeps the day count when reopening the same collection */
-    void startJourney(id, rate)
-    setMine(null)
-    setScreen('today')
-  }
-
-  function startSession(chosen: Tier | null) {
-    setMine(null)
-    setLooking(null)
-    if (collection) {
-      /* hand over the queue itself; the server keeps the order so grading
-         a word to mastered cannot reindex what is still to come */
-      const queued = dayWords(words, studySet, chosen, daily, served).map((w) => w.id)
-      void openSession(collection, chosen, queued)
+  function changeMinutes(m: number) {
+    setMinutes(m)
+    try {
+      localStorage.setItem(MINUTES_KEY, String(m))
+    } catch {
+      /* it just starts from ten next time */
     }
-    setScreen('drill')
   }
 
-  function advance(grade: Grade) {
-    setMine(null)
-    if (!card) return
-    /* an earlier day's grade belongs to that day's tally, not to today's */
-    const day = resumed?.dayNumber
-    /* re-grading an earlier card corrects it and returns you to where you
-       were, rather than walking the rest of the sitting again */
-    if (looking !== null) {
-      void submitGrade(card, grade, tier, day)
-      setLooking(looking + 1 <= reached ? looking + 1 : null)
-      return
-    }
-    /* One call records the grade, moves the word's mastery and advances
-       the sitting — so the tally can never claim more than was reviewed. */
-    void submitGrade(card, grade, tier, day).then(() => {
-      if (!resumed && collection && position + 1 >= drilling.length) void endSession(collection)
-    })
+  const begin = (mins: number) => {
+    const { steps } = planFor(words, mins, Date.now())
+    if (!steps.length) return
+    setEntry(null)
+    setDays(0)
+    setStar(steps[0].id)
+    setDoing({ kind: 'flow', steps, key: Date.now() })
   }
 
-  /* Opens an earlier sitting to finish off, and drops straight into it.
-     One that never froze a queue is given the next unmet words first —
-     it never really started, so there is nothing else to open it on. */
-  function resume(day: number) {
-    setMine(null)
-    setLooking(null)
-    const sitting = past.find((s) => s.dayNumber === day)
-    const opened =
-      sitting && (sitting.queued ?? sitting.planned) === 0 && collection
-        ? startPastSession(
-            day,
-            collection,
-            sitting.tier,
-            dayWords(words, studySet, sitting.tier as Tier | null, daily, served).map((w) => w.id),
-          )
-        : resumeSession(day)
-    void opened.then((ok) => ok && setScreen('drill'))
+  const listen = () => {
+    const met = words
+      .filter((w) => w.memory.reps > 0)
+      .sort((a, b) => Date.parse(a.memory.due!) - Date.parse(b.memory.due!))
+    /* with nothing met yet, hear the first words that are coming */
+    const heard = met.length ? met : byImportance(words)
+    setStar(heard[0]?.id ?? null)
+    if (heard.length) setDoing({ kind: 'listen', words: heard.slice(0, 60) })
   }
 
-  function closeResumed() {
-    leaveResumed()
-    setLooking(null)
-    setScreen('today')
+  const go = (to: Screen) => {
+    setScreen(to)
+    setEntry(null)
+    setDays(0)
+    window.scrollTo(0, 0)
   }
 
-  const pickFirst = (
-    <Notice
-      title="You haven't started a collection yet."
-      body="Pick one on Home and choose how much of it you want a day. Today fills up from there."
-      action={
-        <Button
-          onClick={() => setScreen('home')}
-          className="press bg-accent text-accent-fg glow-accent h-auto rounded-[18px] px-5 py-3 text-sm font-semibold"
-        >
-          Choose a collection
-        </Button>
-      }
-    />
-  )
+  const stop = useCallback(() => {
+    setDoing(null)
+    setStar(null)
+  }, [])
+  const flare = useCallback((id: string, good: boolean) => sky.current?.flare(id, good), [])
+  const finish = useCallback((result: FlowResult) => setDoing({ kind: 'end', result }), [])
+  const pick = useCallback((id: string | null) => {
+    setEntry(id)
+    if (id) sky.current?.visit(id, matchMedia('(min-width: 900px)').matches ? 0 : 0.28)
+  }, [])
 
-  const noData = (
-    <Notice
-      title={loaded ? 'No collections yet.' : 'Waiting for the library.'}
-      body={
-        loaded
-          ? 'The server has no collections to offer. Add a word on You and it starts one of your own.'
-          : 'Nothing has arrived from the server yet. Words you add on You will still work.'
-      }
-    />
-  )
+  const open = words.find((w) => w.id === entry)
+  /* kept while the panel slides away, so it does not empty on the way */
+  const [lastOpen, setLastOpen] = useState<Word | undefined>()
+  if (open && open !== lastOpen) setLastOpen(open)
+  const shown = open ?? lastOpen
 
-  /* Nothing else exists until somebody is signed in — as a guest or
-     otherwise — so this is a gate rather than a route. */
-  if (!account) {
-    return (
-      <AppShell>
-        <Auth />
-      </AppShell>
+  /* signed out part way through: nothing carries on behind the sign-in */
+  if (store.loaded && !account && doing) {
+    setDoing(null)
+    setStar(null)
+    setEntry(null)
+    setWriting(null)
+  }
+
+  let front: React.ReactNode
+  if (!store.loaded) front = <Waiting unreachable={store.unreachable} />
+  else if (!account) front = <Auth />
+  else if (!journey) front = <Setup collections={collections} onReady={() => go('now')} />
+  else if (doing?.kind === 'flow')
+    front = (
+      <Flow
+        key={doing.key}
+        steps={doing.steps}
+        words={words}
+        covered={entry !== null || writing !== null}
+        onLook={setStar}
+        onFlare={flare}
+        onOpen={setEntry}
+        onLeave={stop}
+        onDone={finish}
+      />
     )
-  }
-
-  /* The quiz takes the whole screen and hides the nav: it is a sitting of
-     its own, and a stray tap on Words mid-question loses your place. */
-  if (quizDay !== null) {
-    return (
-      <AppShell>
-        <QuizScreen dayNumber={quizDay} onLeave={() => setQuizDay(null)} />
-      </AppShell>
+  else if (doing?.kind === 'end')
+    front = (
+      <FlowEnd
+        result={doing.result}
+        words={words}
+        onMore={planFor(words, 5, now).steps.length ? () => begin(5) : null}
+        onWrite={setWriting}
+        onOpen={setEntry}
+        onQuiz={latest ? () => setDoing({ kind: 'quiz', day: null }) : null}
+        onClose={() => {
+          stop()
+          go('now')
+        }}
+      />
     )
-  }
+  else if (doing?.kind === 'listen')
+    front = <Listen words={doing.words} onLook={setStar} onLeave={stop} />
+  else if (doing?.kind === 'quiz') front = (
+      <QuizScreen
+        day={doing.day}
+        onLeave={() => {
+          stop()
+          /* answers got wrong have moved words on the server */
+          void reload()
+        }}
+      />
+    )
+  else
+    front = (
+      <>
+        <main>
+          {screen === 'now' && (
+            <Now
+              words={words}
+              now={now}
+              pace={pace}
+              minutes={minutes}
+              onMinutes={changeMinutes}
+              onBegin={() => begin(minutes)}
+              onListen={listen}
+              onQuiz={latest ? () => setDoing({ kind: 'quiz', day: null }) : null}
+              onOpen={setEntry}
+              onSetDate={() => go('you')}
+            />
+          )}
+          {screen === 'sky' && (
+            <SkyScreen
+              words={words}
+              now={now}
+              days={days}
+              onDays={setDays}
+              examIn={pace.daysLeft}
+              onFind={pick}
+              onZoom={(f) => sky.current?.zoomBy(f)}
+            />
+          )}
+          {screen === 'read' && <Read words={words} now={now} onOpen={setEntry} />}
+          {screen === 'you' && (
+            <You
+              account={account}
+              journey={journey}
+              words={words}
+              collections={collections}
+              sessions={sessions}
+              pace={pace}
+              unsaved={store.unsaved}
+              onQuiz={(day) => setDoing({ kind: 'quiz', day })}
+            />
+          )}
+        </main>
+        <Nav screen={screen} onGo={go} />
+      </>
+    )
+
+  /* behind a page of text the sky steps back */
+  const dim = doing?.kind === 'quiz' || (!doing && account && journey && (screen === 'read' || screen === 'you'))
 
   return (
-    <AppShell nav={<BottomNav screen={screen} onNavigate={setScreen} />}>
-      <div key={screen} className="fade">
-        {screen === 'home' &&
-          (collections.filter((c) => !c.own).length === 0 ? (
-            noData
-          ) : (
-            <Home
-              words={words}
-              /* your own list is a place words live, not a journey to start */
-              collections={collections.filter((c) => !c.own)}
-              active={collection}
-              daily={daily}
-              dayNumber={collection === null ? null : dayNumber}
-              /* only meaningful for the journey already in progress; an
-                 uncommitted card keeps its rate locally until you start it */
-              onDaily={(n) => void startJourney(collection ?? '', n)}
-              onStart={begin}
-            />
-          ))}
-
-        {screen === 'today' &&
-          (collections.filter((c) => !c.own).length === 0 ? (
-            noData
-          ) : collection === null || !startedAt ? (
-            pickFirst
-          ) : (
-            <Today
-              words={words}
-              collections={collections}
-              roots={roots}
-              misses={misses}
-              collection={collection}
-              studySet={studySet}
-              daily={daily}
-              session={session}
-              dayNumber={dayNumber}
-              served={served}
-              past={past}
-              onResume={resume}
-              onQuizDay={setQuizDay}
-              onStart={startSession}
-              onQuiz={() => session && setQuizDay(session.dayNumber)}
-            />
-          ))}
-
-        {screen === 'drill' &&
-          (collection === null ? (
-            pickFirst
-          ) : done ? (
-            <Notice
-              title={resumed ? `Day ${resumed.dayNumber} is finished.` : "Today's words are done."}
-              body={
-                resumed
-                  ? 'That sitting is complete. Back to the day you are on.'
-                  : 'Come back tomorrow and the next set will be waiting.'
-              }
-              action={
-                resumed ? (
-                  <Button
-                    onClick={closeResumed}
-                    className="press bg-accent text-accent-fg glow-accent h-auto rounded-[18px] px-5 py-3 text-sm font-semibold"
-                  >
-                    Back to today
-                  </Button>
-                ) : undefined
-              }
-            />
-          ) : card ? (
-            <Drill
-              key={card.word}
-              card={card}
-              collections={collections}
-              mine={mine}
-              position={position}
-              total={drilling.length}
-              finishing={resumed?.dayNumber}
-              onLeave={resumed ? closeResumed : () => setScreen('today')}
-              onCompose={() => setComposing(true)}
-              onNext={advance}
-              given={card ? given[card.id] : undefined}
-              canGoBack={position > 0}
-              onBack={() => setLooking(Math.max(0, position - 1))}
-              onResume={looking !== null ? () => setLooking(null) : undefined}
-              behind={looking !== null ? reached - position : 0}
-            />
-          ) : (
-            <Notice
-              title="Nothing due here."
-              body="Pick a tier on Today to start a session, or add a word on You."
-            />
-          ))}
-
-        {screen === 'you' && (
-          <You day={startedAt ? dayOf(startedAt) : null} onQuiz={setQuizDay} />
-        )}
+    <MotionConfig reducedMotion="user">
+      <div className="bg-canvas fixed inset-0" />
+      <div className="transition-opacity duration-500" style={{ opacity: dim ? 0.16 : 1 }}>
+        <SkyCanvas
+          words={words}
+          view={view}
+          days={wandering ? days : 0}
+          open={wandering}
+          selected={wandering ? entry : doing?.kind === 'flow' || doing?.kind === 'listen' ? star : null}
+          preview={store.loaded && !account}
+          onPick={pick}
+          onReady={onReady}
+        />
       </div>
 
-      {card && (
-        <Compose
-          card={card}
-          open={composing}
-          onOpenChange={setComposing}
-          onDone={(text, grade) => {
-            setMine({ text, grade })
-            setComposing(false)
-          }}
-        />
+      {front}
+
+      <Drawer
+        open={open !== undefined}
+        onClose={() => setEntry(null)}
+        title={shown?.word ?? ''}
+        modal={!wandering}
+      >
+        {shown && (
+          <Entry
+            key={shown.id}
+            word={shown}
+            words={words}
+            now={now}
+            onOpen={wandering ? pick : setEntry}
+            onWrite={setWriting}
+            onGone={() => setEntry(null)}
+          />
+        )}
+      </Drawer>
+      <Compose word={words.find((w) => w.id === writing) ?? null} onClose={() => setWriting(null)} />
+    </MotionConfig>
+  )
+}
+
+/** Before the first answer from the server, which may still be waking up. */
+function Waiting({ unreachable }: { unreachable: boolean }) {
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(true), 4000)
+    return () => clearTimeout(t)
+  }, [])
+  return (
+    <main className="relative z-10 flex min-h-dvh flex-col items-center justify-center px-8 text-center">
+      <p className="font-word text-2xl">lexe.me</p>
+      {unreachable ? (
+        <>
+          <p className="text-ink-2 mt-3 max-w-[34ch]">
+            The server could not be reached. Check your connection and try again.
+          </p>
+          <button type="button" onClick={() => void load()} className="btn btn-moon mt-5">
+            Try again
+          </button>
+        </>
+      ) : (
+        <p role="status" className="text-ink-2 mt-3 flex min-h-[3em] max-w-[34ch] items-start gap-2">
+          {slow && 'Waking the server. The first visit in a while can take up to a minute.'}
+        </p>
       )}
-    </AppShell>
+    </main>
   )
 }
