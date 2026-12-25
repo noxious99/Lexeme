@@ -1,5 +1,13 @@
-import { BadRequestException, Body, Controller, HttpCode, Post } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  HttpCode,
+  Post,
+  UnauthorizedException,
+} from '@nestjs/common';
 
+import { CurrentUserId } from '../auth/current-user.decorator.js';
 import { ComposeService } from './compose.service.js';
 import type { CheckRequest, ResultDto } from './compose.types.js';
 
@@ -12,6 +20,23 @@ export class ComposeController {
   @HttpCode(200) // a judgement, not a new resource
   check(@Body() body: unknown): Promise<ResultDto> {
     return this.compose.check(ComposeController.parse(body));
+  }
+
+  /** Answers a question about the word on the card. */
+  @Post('ask')
+  @HttpCode(200)
+  ask(@Body() body: Record<string, unknown>, @CurrentUserId() userId: string | null) {
+    if (!userId) throw new UnauthorizedException('Sign in to ask.');
+    const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+    const word = text(body.word, 60);
+    const question = text(body.question, 200);
+    if (!word || !question) throw new BadRequestException('Ask something about the word.');
+    return this.compose.ask({
+      word,
+      question,
+      pos: text(body.pos, 40),
+      senses: Array.isArray(body.senses) ? body.senses.map((s) => text(s, 300)).slice(0, 6) : [],
+    });
   }
 
   private static parse(body: unknown): CheckRequest {
