@@ -1,0 +1,13 @@
+/* Erode and Synonym come from Fontshare, linked in index.html. Their licence
+   lets a site use them but not pass the files on, so they are not kept in this
+   repository.
+
+   This one is a renamed subset of Charis, holding only the phonetic letters.
+   See public/fonts/OFL.txt. */
+@font-face {
+  font-family: 'Lexeme Phonetic';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/lexeme-phonetic.woff2') format('woff2');
+}
