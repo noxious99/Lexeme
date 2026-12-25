@@ -73,6 +73,16 @@ grade — how soon the word should come back.
         as a precise or figurative use
 gradeWhy — at most 14 words, saying why that grade.`;
 
+/** For questions about a word, asked from its card. */
+const ASK_PROMPT = `You answer questions about one English word inside lexe.me, a GRE vocabulary app.
+
+You are given the word's entry and a learner's question. Answer it directly in
+at most 60 words of plain prose: no headings, no lists, no markdown, no
+greeting, no praise. Prefer one concrete example over an abstract explanation.
+When comparing two words, say what each one is about and give a case where only
+one of them fits. If the question is not about this word or English usage, say
+in one sentence that you can only help with the word.`;
+
 /**
  * Gemini enforces this on the decoder, so a reply cannot come back with a
  * missing check or an invented verdict. `parse` below still re-checks it:
@@ -192,6 +202,47 @@ export class ComposeService {
       throw new ServiceUnavailableException('The sentence checker returned nothing usable.');
     }
     return parsed;
+  }
+
+  /** Answers one question about one word. */
+  async ask(input: { word: string; pos: string; senses: string[]; question: string }) {
+    const key = this.key;
+    if (!key) throw new ServiceUnavailableException('Questions are not set up on this server.');
+
+    const baseUrl = this.config.get<string>('GEMINI_BASE_URL')?.trim() || DEFAULT_BASE_URL;
+    const model = this.config.get<string>('GEMINI_MODEL')?.trim() || DEFAULT_MODEL;
+    const senses = input.senses.map((s, i) => `Sense ${i + 1}: ${s}`).join('\n');
+
+    const response = await this.send(
+      baseUrl,
+      model,
+      key,
+      JSON.stringify({
+        systemInstruction: { parts: [{ text: ASK_PROMPT }] },
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              { text: `Word: ${input.word} (${input.pos})\n${senses}\n\nQuestion: ${input.question}` },
+            ],
+          },
+        ],
+        generationConfig: {
+          temperature: 0.4,
+          maxOutputTokens: 400,
+          thinkingConfig: { thinkingBudget: 0 },
+        },
+      }),
+    );
+    if (!response) throw new ServiceUnavailableException('Could not reach the model. Try again.');
+    if (!response.ok) {
+      this.log.warn(`Ask returned ${response.status}`);
+      throw new ServiceUnavailableException('The model is busy. Try again in a moment.');
+    }
+    const payload = (await response.json().catch(() => null)) as GenerateResponse | null;
+    const answer = payload?.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('').trim();
+    if (!answer) throw new ServiceUnavailableException('No answer came back. Try again.');
+    return { answer };
   }
 
   private async send(
