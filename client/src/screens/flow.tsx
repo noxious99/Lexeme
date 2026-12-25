@@ -77,6 +77,7 @@ export function Flow({
   /** the star the sky should be turned to */
   onLook: (id: string) => void
   onFlare: (id: string, good: boolean) => void
+  /** a word just seen, to be practised with AI */
   onOpen: (id: string) => void
   onLeave: () => void
   onDone: (result: FlowResult) => void
@@ -379,7 +380,7 @@ function Recall({
               onClick={() => onOpen(word.id)}
               className="link mt-5 self-start text-sm max-[380px]:mt-3"
             >
-              Open the full entry
+              Practice this word with AI
             </button>
           </motion.div>
         )}
@@ -507,7 +508,7 @@ function Meet({
             )}
             {word.origin && <p className="text-ink-2 mt-4">{word.origin}</p>}
             <button type="button" onClick={() => onOpen(word.id)} className="link mt-4 text-sm">
-              Open the full entry
+              Practice this word with AI
             </button>
           </motion.div>
         )}

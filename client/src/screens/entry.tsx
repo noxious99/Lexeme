@@ -1,5 +1,5 @@
 import type * as React from 'react'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 
 import { Lit, RootSplit, Say, Sound } from '@/components/lexeme/word-parts'
 import { CONSTELLATIONS, constellationOf } from '@/lib/constellations'
@@ -17,6 +17,7 @@ export function Entry({
   word,
   words,
   now,
+  toPractice,
   onOpen,
   onWrite,
   onGone,
@@ -24,6 +25,8 @@ export function Entry({
   word: Word
   words: Word[]
   now: number
+  /** open at the AI tools rather than at the top */
+  toPractice: boolean
   onOpen: (id: string) => void
   onWrite: (id: string) => void
   /** it was one of the learner's own and has been removed */
@@ -33,6 +36,14 @@ export function Entry({
   const across = home?.opposite != null ? CONSTELLATIONS[home.opposite] : null
   const byName = new Map(words.map((w) => [w.word, w]))
   const members = (names: string[]) => names.flatMap((n) => byName.get(n) ?? [])
+
+  const practice = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const at = practice.current
+    const pane = at?.closest('.scroll')
+    if (!toPractice || !at || !pane) return
+    pane.scrollTop += at.getBoundingClientRect().top - pane.getBoundingClientRect().top
+  }, [toPractice])
 
   return (
     <article>
@@ -101,23 +112,28 @@ export function Entry({
         </Part>
       )}
 
-      <Part title="Yours">
-        {word.mine ? (
-          <p className="font-word text-lg">
-            <Lit sentence={word.mine} word={word.word} />
-          </p>
-        ) : (
-          <p className="text-ink-2">
-            Use it in a sentence and that sentence becomes its card.
-          </p>
-        )}
-        <button type="button" onClick={() => onWrite(word.id)} className="btn btn-line mt-3 w-full">
-          {word.mine ? 'Write another sentence' : 'Write a sentence'}
-        </button>
+      <div ref={practice}>
+        <Part title={`Practice ${word.word} with AI`}>
+          {word.mine ? (
+            <p className="font-word text-lg">
+              <Lit sentence={word.mine} word={word.word} />
+            </p>
+          ) : (
+            <p className="text-ink-2">
+              Write a sentence with it. AI tells you what works and what does not, and the one you
+              keep becomes its card.
+            </p>
+          )}
+          <button type="button" onClick={() => onWrite(word.id)} className="btn btn-line mt-3 w-full">
+            {word.mine ? 'Write another sentence' : 'Write a sentence'}
+          </button>
+          <Ask key={word.id} word={word} near={home ? members(home.words) : []} />
+        </Part>
+      </div>
+
+      <Part title="What makes it stick for you">
         <Hook key={word.id} word={word} />
       </Part>
-
-      <Ask key={word.id} word={word} near={home ? members(home.words) : []} />
 
       {isOwn(word) && <Remove word={word} onGone={onGone} />}
     </article>
@@ -197,12 +213,9 @@ function Hook({ word }: { word: Word }) {
   }
 
   return (
-    <div className="mt-4">
-      <label htmlFor="hook" className="text-ink-2 mb-1.5 block">
-        What makes it stick for you
-      </label>
+    <div>
       <textarea
-        id="hook"
+        aria-label="What makes it stick for you"
         rows={2}
         maxLength={400}
         value={text}
@@ -246,7 +259,8 @@ function Ask({ word, near }: { word: Word; near: Word[] }) {
   }
 
   return (
-    <Part title={`Ask about ${word.word}`}>
+    <div className="mt-6">
+      <h4 className="mb-3 font-semibold">Or ask about it</h4>
       {asked && (
         <div className="mb-4" aria-live="polite">
           <p className="font-semibold">{asked}</p>
@@ -298,7 +312,7 @@ function Ask({ word, near }: { word: Word; near: Word[] }) {
           Ask
         </button>
       </form>
-    </Part>
+    </div>
   )
 }
 

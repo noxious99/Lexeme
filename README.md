@@ -88,8 +88,8 @@ harder part.
 </tr>
 </table>
 
-**Write a sentence.** Open any word and tap *Write a sentence*, or take the
-suggestion at the end of a sitting. The AI checks three things:
+**Write a sentence.** Tap *Practice this word with AI* on a card, or open any
+word, then *Write a sentence*. There is a suggestion at the end of a sitting too. The AI checks three things:
 
 | Check | What it asks |
 |---|---|
@@ -100,8 +100,8 @@ suggestion at the end of a sitting. The AI checks three things:
 If something needs work, it rewrites your idea in a stronger form. Keep your
 sentence and it appears on the word's card the next time it comes up.
 
-**Ask about a word.** Open any word and scroll to *Ask about*. Tap a suggested
-question, or type your own: how it differs from a near-synonym, how to remember
+**Ask about a word.** In the same place, tap a suggested question or type your
+own: how it differs from a near-synonym, how to remember
 it, whether a phrase sounds right.
 
 **Good to know.** The AI is Google's Gemini. The word, its meaning and what you

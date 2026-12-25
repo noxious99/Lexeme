@@ -56,6 +56,8 @@ export default function App() {
   const [doing, setDoing] = useState<Doing | null>(null)
   const [star, setStar] = useState<string | null>(null)
   const [entry, setEntry] = useState<string | null>(null)
+  /** the entry was opened for its AI tools, so it starts there */
+  const [toPractice, setToPractice] = useState(false)
   const [writing, setWriting] = useState<string | null>(null)
   const [days, setDays] = useState(0)
   const [minutes, setMinutes] = useState(storedMinutes)
@@ -136,7 +138,16 @@ export default function App() {
   }, [])
   const flare = useCallback((id: string, good: boolean) => sky.current?.flare(id, good), [])
   const finish = useCallback((result: FlowResult) => setDoing({ kind: 'end', result }), [])
+  const show = useCallback((id: string) => {
+    setToPractice(false)
+    setEntry(id)
+  }, [])
+  const practise = useCallback((id: string) => {
+    setToPractice(true)
+    setEntry(id)
+  }, [])
   const pick = useCallback((id: string | null) => {
+    setToPractice(false)
     setEntry(id)
     if (id) sky.current?.visit(id, matchMedia('(min-width: 900px)').matches ? 0 : 0.28)
   }, [])
@@ -168,7 +179,7 @@ export default function App() {
         covered={entry !== null || writing !== null}
         onLook={setStar}
         onFlare={flare}
-        onOpen={setEntry}
+        onOpen={practise}
         onLeave={stop}
         onDone={finish}
       />
@@ -180,7 +191,7 @@ export default function App() {
         words={words}
         onMore={planFor(words, 5, now).steps.length ? () => begin(5) : null}
         onWrite={setWriting}
-        onOpen={setEntry}
+        onOpen={show}
         onQuiz={latest ? () => setDoing({ kind: 'quiz', day: null }) : null}
         onClose={() => {
           stop()
@@ -214,7 +225,7 @@ export default function App() {
               onBegin={() => begin(minutes)}
               onListen={listen}
               onQuiz={latest ? () => setDoing({ kind: 'quiz', day: null }) : null}
-              onOpen={setEntry}
+              onOpen={show}
               onSetDate={() => go('you')}
             />
           )}
@@ -229,7 +240,7 @@ export default function App() {
               onZoom={(f) => sky.current?.zoomBy(f)}
             />
           )}
-          {screen === 'read' && <Read words={words} now={now} onOpen={setEntry} />}
+          {screen === 'read' && <Read words={words} now={now} onOpen={show} />}
           {screen === 'you' && (
             <You
               account={account}
@@ -280,7 +291,8 @@ export default function App() {
             word={shown}
             words={words}
             now={now}
-            onOpen={wandering ? pick : setEntry}
+            toPractice={toPractice}
+            onOpen={wandering ? pick : show}
             onWrite={setWriting}
             onGone={() => setEntry(null)}
           />
