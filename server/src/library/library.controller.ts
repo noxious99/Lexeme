@@ -2,14 +2,19 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
+  Param,
+  ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   UnauthorizedException,
 } from '@nestjs/common';
 
 import { CurrentUserId } from '../auth/current-user.decorator.js';
+import { GRADES, type Grade } from '../study/study.types.js';
 import { LibraryService } from './library.service.js';
 import type {
   BootstrapDto,
@@ -59,6 +64,44 @@ export class LibraryController {
     });
   }
 
+  /** The learner's own hook for a word. */
+  @Put('words/:id/note')
+  note(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: Record<string, unknown>,
+    @CurrentUserId() userId: string | null,
+  ) {
+    if (!userId) throw new UnauthorizedException('Sign in to keep a note.');
+    const note = typeof body.note === 'string' ? body.note.trim().slice(0, 400) : '';
+    return this.library.saveNote(userId, id, note);
+  }
+
+  /** A sentence they wrote, kept as the word's next cue. */
+  @Post('words/:id/sentences')
+  @HttpCode(201)
+  sentence(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: Record<string, unknown>,
+    @CurrentUserId() userId: string | null,
+  ) {
+    if (!userId) throw new UnauthorizedException('Sign in to keep a sentence.');
+    const text = typeof body.text === 'string' ? body.text.trim().slice(0, 400) : '';
+    if (!text) throw new BadRequestException('Write a sentence first.');
+    if (!GRADES.includes(body.grade as Grade)) throw new BadRequestException('That is not a grade.');
+    return this.library.saveSentence(userId, id, text, body.grade as Grade);
+  }
+
+  /** Takes one of the learner's own words back out. */
+  @Delete('words/:id')
+  @HttpCode(204)
+  remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUserId() userId: string | null,
+  ): Promise<void> {
+    if (!userId) throw new UnauthorizedException('Sign in to do that.');
+    return this.library.removeWord(userId, id);
+  }
+
   @Get('words')
   words(@CurrentUserId() userId: string | null): Promise<WordDto[]> {
     return this.library.words(userId);
@@ -77,11 +120,11 @@ export class LibraryController {
     return this.library.startJourney(userId, collection, LibraryController.daily(body?.daily));
   }
 
-  /** The rate, or how far into today's queue the drill has got. */
+  /** The rate, or the day of the exam. */
   @Patch('journey')
   async patch(
     @Body()
-    body: { collection?: unknown; daily?: unknown; position?: unknown; tier?: unknown },
+    body: { collection?: unknown; daily?: unknown; examOn?: unknown },
     @CurrentUserId() userId: string | null,
   ): Promise<JourneyDto | null> {
     if (!userId) throw new UnauthorizedException('Sign in to do that.');
@@ -89,22 +132,16 @@ export class LibraryController {
     if (!collection) throw new BadRequestException('Say which collection.');
     return this.library.updateJourney(userId, collection, {
       daily: body?.daily === undefined ? undefined : LibraryController.daily(body.daily),
-      position:
-        body?.position === undefined
-          ? undefined
-          : Math.max(0, Math.trunc(Number(body.position) || 0)),
-      tier: body?.tier === undefined ? undefined : LibraryController.tier(body.tier),
+      examOn: body?.examOn === undefined ? undefined : LibraryController.date(body.examOn),
     });
   }
 
-  /** null means "every tier"; otherwise one of the six bands. */
-  private static tier(value: unknown): number | null {
+  /** YYYY-MM-DD, or null for "nothing booked". */
+  private static date(value: unknown): Date | null {
     if (value === null) return null;
-    const n = Math.trunc(Number(value));
-    if (!Number.isInteger(n) || n < 0 || n > 5) {
-      throw new BadRequestException('That is not a tier.');
-    }
-    return n;
+    const d = typeof value === 'string' ? new Date(`${value}T00:00:00Z`) : null;
+    if (!d || Number.isNaN(d.getTime())) throw new BadRequestException('That is not a date.');
+    return d;
   }
 
   private static daily(value: unknown): number {

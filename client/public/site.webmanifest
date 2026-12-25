@@ -1,12 +1,12 @@
 {
   "name": "lexe.me",
   "short_name": "lexe.me",
-  "description": "GRE vocabulary, one word at a time.",
+  "description": "GRE words as a night sky that fades as you forget.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#080b14",
-  "theme_color": "#080b14",
+  "background_color": "#0b1840",
+  "theme_color": "#0b1840",
   "icons": [
     {
       "src": "/android-chrome-192x192.png",

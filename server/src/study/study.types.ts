@@ -2,28 +2,6 @@
 export const GRADES = ['miss', 'hard', 'good', 'easy'] as const;
 export type Grade = (typeof GRADES)[number];
 
-/**
- * How a grade moves a word along. Four levels: 0 unseen, 1 learning,
- * 2 familiar, 3 mastered.
- *
- * A miss drops the word back to learning rather than to unseen — you have
- * met it, you just cannot hold it yet, and pretending otherwise would make
- * the wall lie about what you are carrying. `hard` deliberately does not
- * advance: getting there with effort means it is not ready to recede.
- */
-export function nextMastery(current: number, grade: Grade): number {
-  switch (grade) {
-    case 'miss':
-      return 1;
-    case 'hard':
-      return Math.max(1, current);
-    case 'good':
-      return Math.min(3, current + 1);
-    case 'easy':
-      return Math.min(3, current + 2);
-  }
-}
-
 /** Held is got-it or easy; slipped is missed or hard. */
 export const isHeld = (grade: Grade) => grade === 'good' || grade === 'easy';
 
@@ -35,9 +13,6 @@ export type SessionDto = {
   collection: string;
   tier: number | null;
   planned: number;
-  /** how many words the sitting actually froze; can be fewer than planned
-      for a sitting that never saved its queue, and is what can be reopened */
-  queued?: number;
   position: number;
   reviewed: number;
   held: number;
@@ -49,19 +24,22 @@ export type SessionDto = {
   endsAt: string;
 };
 
-/** One word inside a sitting, as the past-session view reads it. */
-export type SessionWordDto = {
-  word: string;
-  headword: string;
-  position: number;
-  grade: Grade | null;
-  masteryBefore: number | null;
-  masteryAfter: number | null;
+/** What one learner remembers of one word, as the client reads it. */
+export type MemoryDto = {
+  /** days until the chance of recall falls to 90%; null until reviewed */
+  stability: number | null;
+  difficulty: number | null;
+  due: string | null;
+  last: string | null;
+  reps: number;
+  lapses: number;
 };
 
 export type GradeResult = {
+  word: string;
   /** the word's new standing, so the client can update without refetching */
   mastery: number;
+  memory: MemoryDto;
   session: SessionDto;
 };
 
@@ -69,3 +47,19 @@ export type GradeResult = {
 export const toEnumGrade = (g: Grade) => g.toUpperCase() as 'MISS' | 'HARD' | 'GOOD' | 'EASY';
 export const fromEnumGrade = (g: string | null): Grade | null =>
   g ? (g.toLowerCase() as Grade) : null;
+
+export const toMemory = (p: {
+  stability: number | null;
+  difficulty: number | null;
+  dueAt: Date | null;
+  lastReviewedAt: Date | null;
+  reps: number;
+  missCount: number;
+}): MemoryDto => ({
+  stability: p.stability,
+  difficulty: p.difficulty,
+  due: p.dueAt?.toISOString() ?? null,
+  last: p.lastReviewedAt?.toISOString() ?? null,
+  reps: p.reps,
+  lapses: p.missCount,
+});

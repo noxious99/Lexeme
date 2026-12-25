@@ -17,10 +17,10 @@ npm run start:dev      # http://localhost:3000
 ```
 src/
   auth/      email + password, guest accounts, the session cookie
-  library/   collections and words, scoped to what the caller may see
-  study/     the journey, the 24-hour sitting, and grading
-  quiz/      building a quiz over a sitting's words, and marking it
-  compose/   the sentence checker (Gemini, optional)
+  library/   collections and words, notes and sentences, scoped to the caller
+  study/     the memory model, the journey, grading and undo
+  quiz/      exam questions: over a day, over every word met, or in a sitting
+  compose/   the sentence checker and questions about a word (Gemini, optional)
   health/    GET /api/health/db
   config/    boot-time environment validation
 ```
@@ -32,10 +32,15 @@ journey, so someone who starts at 11pm is not handed a second sitting an hour
 later. `StudySession` carries `dayNumber` (which day of *this* journey) as well
 as `day` (the date, for labelling only).
 
-**A sitting's queue is frozen.** `SessionWord` records the words as they were
-when the sitting opened, with the position they had. Recomputing the queue from
-live mastery would drop a word the moment you graded it and reindex everything
-after it, which is how you end up skipping words you never saw.
+**Every grade is kept.** `Review` is a log of each grade with the memory as it
+was before. `UserWordProgress` holds the result: stability, difficulty and when
+the word is next due. Undo restores the values from the log, so it is exact
+rather than a guess at the inverse. The arithmetic is FSRS-5, in
+`study/memory.ts`, and the client carries the same code in `client/src/lib/memory.ts`.
+Change both together.
+
+Which words to study is decided by the client from the minutes the learner has.
+The server only records what was graded.
 
 ## Questions belong to the word, not to the learner
 

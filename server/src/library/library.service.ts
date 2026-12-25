@@ -1,12 +1,12 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StudyService } from '../study/study.service.js';
+import { type Grade, type MemoryDto, toEnumGrade, toMemory } from '../study/study.types.js';
 import type {
   BootstrapDto,
   CollectionDto,
   JourneyDto,
-  MissDto,
   MorphDto,
   WordDto,
 } from './library.types.js';
@@ -19,15 +19,14 @@ const OWN_NAME = 'My reading';
 const OWN_HUE = 'moss';
 const OWN_BLURB = 'Words you added yourself, from whatever you happened to be reading.';
 
-/** "2h" / "3d" — the compact relative label the Today screen renders. */
-function ago(from: Date, now = new Date()): string {
-  const mins = Math.max(1, Math.round((now.getTime() - from.getTime()) / 60_000));
-  if (mins < 60) return `${mins}m`;
-  const hours = Math.round(mins / 60);
-  if (hours < 24) return `${hours}h`;
-  const days = Math.round(hours / 24);
-  return days < 7 ? `${days}d` : `${Math.round(days / 7)}w`;
-}
+const NO_MEMORY: MemoryDto = {
+  stability: null,
+  difficulty: null,
+  due: null,
+  last: null,
+  reps: 0,
+  lapses: 0,
+};
 
 /** Stored as [{ piece, gloss }]; the client's root split reads { m, g }. */
 function toMorphs(value: unknown): MorphDto[] {
@@ -131,41 +130,72 @@ export class LibraryService {
       where: { collection: { OR: [{ ownerId: null }, ...(userId ? [{ ownerId: userId }] : [])] } },
       orderBy: [{ rank: 'asc' }, { word: 'asc' }],
       include: userId
-        ? { progress: { where: { userId }, select: { mastery: true } } }
+        ? {
+            progress: { where: { userId } },
+            sentences: {
+              where: { userId },
+              orderBy: { createdAt: 'desc' },
+              take: 1,
+              select: { text: true },
+            },
+          }
         : undefined,
     });
 
     return rows.map((w) => LibraryService.toWord(w));
   }
 
-  /** Words the caller has left a note against — the "misses" strip. */
-  async misses(userId: string | null): Promise<MissDto[]> {
-    if (!userId) return [];
-    const rows = await this.prisma.userWordProgress.findMany({
-      where: { userId, note: { not: null } },
-      orderBy: { lastReviewedAt: 'desc' },
-      include: { word: { select: { word: true } } },
+  /** The learner's own hook for a word. An empty one clears it. */
+  async saveNote(userId: string, wordId: string, note: string): Promise<{ note: string }> {
+    await this.visible(userId, wordId);
+    await this.prisma.userWordProgress.upsert({
+      where: { userId_wordId: { userId, wordId } },
+      create: { userId, wordId, note: note || null },
+      update: { note: note || null },
     });
-    return rows.map((p) => ({
-      word: p.word.word,
-      note: p.note ?? '',
-      ago: p.lastReviewedAt ? ago(p.lastReviewedAt) : '',
-    }));
+    return { note };
+  }
+
+  /** Keeps a sentence the learner wrote, so it can be their next cue. */
+  async saveSentence(
+    userId: string,
+    wordId: string,
+    text: string,
+    grade: Grade,
+  ): Promise<{ mine: string }> {
+    await this.visible(userId, wordId);
+    await this.prisma.learnerSentence.create({
+      data: { userId, wordId, text, grade: toEnumGrade(grade) },
+    });
+    return { mine: text };
+  }
+
+  /** Removes a word the learner added. Shared words are not theirs to remove. */
+  async removeWord(userId: string, wordId: string): Promise<void> {
+    const { count } = await this.prisma.word.deleteMany({
+      where: { id: wordId, collection: { ownerId: userId } },
+    });
+    if (!count) throw new NotFoundException('That is not one of your own words.');
+  }
+
+  /** Throws unless this learner can see the word. */
+  async visible(userId: string, wordId: string) {
+    const word = await this.prisma.word.findFirst({
+      where: { id: wordId, collection: { OR: [{ ownerId: null }, { ownerId: userId }] } },
+      select: { id: true },
+    });
+    if (!word) throw new NotFoundException('No such word.');
   }
 
   /** One round trip for everything the shell needs to render. */
   async bootstrap(userId: string | null): Promise<BootstrapDto> {
     const journey = await this.journey(userId);
-    const [collections, words, misses, sessions, queue, served] = await Promise.all([
+    const [collections, words, sessions] = await Promise.all([
       this.collections(userId),
       this.words(userId),
-      this.misses(userId),
       this.study.history(userId),
-      this.study.liveQueue(userId, journey?.collection ?? null),
-      this.study.served(userId),
     ]);
-    // Roots have no table yet; the Today screen hides the section when empty.
-    return { collections, words, roots: [], misses, journey, sessions, queue, served };
+    return { collections, words, journey, sessions };
   }
 
   /** The journey the learner last opened, which is the one Today serves. */
@@ -195,11 +225,11 @@ export class LibraryService {
     return LibraryService.toJourney(row);
   }
 
-  /** Rate changes and drill position, for the journey already in progress. */
+  /** The rate and the exam date, for the journey already in progress. */
   async updateJourney(
     userId: string,
     collectionId: string,
-    patch: { daily?: number; position?: number; tier?: number | null },
+    patch: { daily?: number; examOn?: Date | null },
   ): Promise<JourneyDto | null> {
     const existing = await this.prisma.userJourney.findUnique({
       where: { userId_collectionId: { userId, collectionId } },
@@ -209,8 +239,7 @@ export class LibraryService {
       where: { id: existing.id },
       data: {
         ...(patch.daily === undefined ? {} : { dailyGoal: patch.daily }),
-        ...(patch.position === undefined ? {} : { position: patch.position }),
-        ...(patch.tier === undefined ? {} : { tier: patch.tier }),
+        ...(patch.examOn === undefined ? {} : { examOn: patch.examOn }),
       },
     });
     return LibraryService.toJourney(row);
@@ -233,9 +262,20 @@ export class LibraryService {
     origin: string | null;
     family: string[];
     audio: string | null;
-    progress?: { mastery: number }[];
+    progress?: {
+      mastery: number;
+      note: string | null;
+      stability: number | null;
+      difficulty: number | null;
+      dueAt: Date | null;
+      lastReviewedAt: Date | null;
+      reps: number;
+      missCount: number;
+    }[];
+    sentences?: { text: string }[];
   }): WordDto {
     const origin = w.origin ?? '';
+    const progress = w.progress?.[0];
     return {
       id: w.id,
       word: w.word,
@@ -246,7 +286,7 @@ export class LibraryService {
       gloss: w.gloss ?? '',
       example: w.example ?? '',
       sources: w.sources,
-      mastery: w.progress?.[0]?.mastery ?? 0,
+      mastery: progress?.mastery ?? 0,
       ipa: w.ipa ?? '',
       senses: w.senses,
       morphs: toMorphs(w.morphs),
@@ -254,6 +294,9 @@ export class LibraryService {
       family: w.family,
       hasEtymology: origin.length > 0,
       audio: w.audio ?? '',
+      memory: progress ? toMemory(progress) : NO_MEMORY,
+      note: progress?.note ?? '',
+      mine: w.sentences?.[0]?.text ?? '',
     };
   }
 
@@ -261,15 +304,13 @@ export class LibraryService {
     collectionId: string;
     dailyGoal: number;
     startedAt: Date;
-    position: number;
-    tier: number | null;
+    examOn: Date | null;
   }): JourneyDto {
     return {
       collection: row.collectionId,
       daily: row.dailyGoal,
       startedAt: row.startedAt.toISOString(),
-      position: row.position,
-      tier: row.tier,
+      examOn: row.examOn?.toISOString().slice(0, 10) ?? null,
     };
   }
 }
