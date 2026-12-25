@@ -32,7 +32,7 @@ export function Auth() {
   }
 
   return (
-    <main className="relative z-10 mx-auto flex min-h-dvh w-full max-w-[440px] flex-col justify-end px-6 pt-[34dvh] pb-10 wide:mx-0 wide:ml-[8vw] wide:justify-center wide:pt-10">
+    <main className="relative z-10 mx-auto flex min-h-dvh w-full max-w-[440px] flex-col justify-end px-6 pt-[34dvh] short:pt-[24dvh] pb-10 wide:mx-0 wide:ml-[8vw] wide:justify-center wide:pt-10">
       <p className="text-moon text-base font-semibold">lexe.me</p>
       <h1 className="font-word mt-2 text-3xl font-medium tracking-[-0.015em]">
         A word is worth knowing when you can use it.
@@ -43,8 +43,8 @@ export function Auth() {
         </p>
       ) : (
         <p className="text-ink-2 mt-3 text-base">
-          Every GRE word is a star. It shines while you remember it and fades as you forget, and
-          you are shown the ones that need you.
+          Every GRE word is a star. It shines while you remember it and fades as you forget. AI
+          checks the sentences you write and answers your questions.
         </p>
       )}
 

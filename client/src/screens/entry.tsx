@@ -233,9 +233,12 @@ function Ask({ word, near }: { word: Word; near: Word[] }) {
     'Use it in an academic sentence',
   ]
 
+  /* one at a time, so an answer always sits under its own question */
+  const waiting = asked !== null && reply === null
+
   async function put(question: string) {
     const clean = question.trim()
-    if (!clean) return
+    if (!clean || waiting) return
     setAsked(clean)
     setReply(null)
     setText('')
@@ -269,6 +272,7 @@ function Ask({ word, near }: { word: Word; near: Word[] }) {
               key={i}
               type="button"
               onClick={() => void put(i)}
+              disabled={waiting}
               className="btn btn-line min-h-[44px] px-4 text-sm font-medium"
             >
               {i}
@@ -290,7 +294,7 @@ function Ask({ word, near }: { word: Word; near: Word[] }) {
           placeholder="Or ask your own"
           className="field"
         />
-        <button type="submit" disabled={!text.trim()} className="btn btn-line">
+        <button type="submit" disabled={!text.trim() || waiting} className="btn btn-line">
           Ask
         </button>
       </form>

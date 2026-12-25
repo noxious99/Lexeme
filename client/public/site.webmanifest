@@ -1,7 +1,7 @@
 {
   "name": "lexe.me",
   "short_name": "lexe.me",
-  "description": "GRE words as a night sky that fades as you forget.",
+  "description": "AI-powered GRE vocabulary, as a night sky that fades as you forget.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",
