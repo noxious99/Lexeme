@@ -65,6 +65,8 @@ model User {
   journeys    UserJourney[]
   sessions    StudySession[]
   attempts    QuizAttempt[]
+  reviews     Review[]
+  sentences   LearnerSentence[]
 
   @@map("users")
 }
@@ -120,6 +122,8 @@ model Word {
   progress   UserWordProgress[]
   sessions   SessionWord[]
   questions  Question[]
+  reviews    Review[]
+  sentences  LearnerSentence[]
 
   @@unique([collectionId, word])
   @@index([collectionId])
@@ -136,7 +140,15 @@ model UserWordProgress {
   wordId         String    @map("word_id") @db.Uuid
   mastery        Int       @default(0)
   missCount      Int       @default(0) @map("miss_count")
+  /// The learner's own hook for the word, in their own words.
   note           String?
+  /// Days until the chance of recall falls to 90%. Null until reviewed.
+  /// See src/study/memory.ts, which is the only thing that writes it.
+  stability      Float?
+  /// 1 to 10: how stubborn this word is for this learner.
+  difficulty     Float?
+  dueAt          DateTime? @map("due_at")
+  reps           Int       @default(0)
   lastReviewedAt DateTime? @map("last_reviewed_at")
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
@@ -147,6 +159,55 @@ model UserWordProgress {
   @@unique([userId, wordId])
   @@index([userId])
   @@map("user_word_progress")
+}
+
+/// One grading of one word, append-only.
+///
+/// The state from before the review is kept on the row, which is what makes
+/// undo exact: a slip of the thumb is put back, not approximated.
+model Review {
+  id               String      @id @default(uuid(7)) @map("review_id") @db.Uuid
+  userId           String      @map("user_id") @db.Uuid
+  wordId           String      @map("word_id") @db.Uuid
+  sessionId        String      @map("session_id") @db.Uuid
+  grade            ReviewGrade
+  reviewedAt       DateTime    @default(now()) @map("reviewed_at")
+  /// Whether this was the word's first grading in its sitting, and so the
+  /// one that moved the sitting's tally.
+  counted          Boolean
+  beforeMastery    Int         @map("before_mastery")
+  beforeMissCount  Int         @map("before_miss_count")
+  beforeReps       Int         @map("before_reps")
+  beforeStability  Float?      @map("before_stability")
+  beforeDifficulty Float?      @map("before_difficulty")
+  beforeDueAt      DateTime?   @map("before_due_at")
+  beforeReviewedAt DateTime?   @map("before_reviewed_at")
+
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  word    Word         @relation(fields: [wordId], references: [id], onDelete: Cascade)
+  session StudySession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([userId, reviewedAt])
+  @@index([wordId])
+  @@map("reviews")
+}
+
+/// A sentence the learner wrote. The latest one becomes the cue the next
+/// time the word comes up, so practice turns into their own flashcards.
+model LearnerSentence {
+  id        String      @id @default(uuid(7)) @map("sentence_id") @db.Uuid
+  userId    String      @map("user_id") @db.Uuid
+  wordId    String      @map("word_id") @db.Uuid
+  text      String
+  /// What the checker made of it.
+  grade     ReviewGrade
+  createdAt DateTime    @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  word Word @relation(fields: [wordId], references: [id], onDelete: Cascade)
+
+  @@index([userId, wordId, createdAt])
+  @@map("learner_sentences")
 }
 
 /// One learner's commitment to one collection: which list, how much a day,
@@ -165,6 +226,8 @@ model UserJourney {
   /// Which tier the session was filtered to, if any. Without it a resumed
   /// position would index into a different queue and land on another word.
   tier         Int?
+  /// The day of the exam, if they have one booked. Sets the pace.
+  examOn       DateTime? @map("exam_on") @db.Date
   lastOpenedAt DateTime @default(now()) @map("last_opened_at")
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
@@ -212,6 +275,7 @@ model StudySession {
   collection Collection    @relation(fields: [collectionId], references: [id], onDelete: Cascade)
   words      SessionWord[]
   attempts   QuizAttempt[]
+  reviews    Review[]
 
   @@unique([userId, collectionId, dayNumber])
   @@index([userId, day])
