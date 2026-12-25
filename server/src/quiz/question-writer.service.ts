@@ -223,7 +223,7 @@ ${sample.join(', ')}`;
             maxOutputTokens: MAX_OUTPUT_TOKENS,
             responseMimeType: 'application/json',
             responseSchema: RESPONSE_SCHEMA,
-            thinkingConfig: { thinkingBudget: 0 },
+            thinkingConfig: { thinkingLevel: 'minimal' },
           },
         }),
         signal: AbortSignal.timeout(TIMEOUT_MS),

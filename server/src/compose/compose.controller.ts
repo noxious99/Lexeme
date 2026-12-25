@@ -18,7 +18,9 @@ export class ComposeController {
   /** Judges one learner sentence against the entry they just studied. */
   @Post('check')
   @HttpCode(200) // a judgement, not a new resource
-  check(@Body() body: unknown): Promise<ResultDto> {
+  check(@Body() body: unknown, @CurrentUserId() userId: string | null): Promise<ResultDto> {
+    /* every call spends the server's quota, so it is for learners only */
+    if (!userId) throw new UnauthorizedException('Sign in to have a sentence checked.');
     return this.compose.check(ComposeController.parse(body));
   }
 

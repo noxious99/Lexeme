@@ -14,8 +14,14 @@ import {
 } from './compose.types.js';
 
 const DEFAULT_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta';
-const DEFAULT_MODEL = 'gemini-3.5-flash';
-const TIMEOUT_MS = 25_000;
+/**
+ * Tried in order until one answers. The lite models come first because a
+ * learner is waiting: they reply in about a second, where the full model was
+ * measured at eleven to eighteen. Quota is counted per model, so the next one
+ * down also covers for one that has run out.
+ */
+const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.5-flash'];
+const TIMEOUT_MS = 15_000;
 
 /* Long enough for a real sentence, short enough that nobody pastes an essay
    into the prompt. The client already asks for one sentence. */
@@ -63,7 +69,10 @@ How to write:
 - One sentence per note, at most 22 words.
 
 stronger — one rewrite that keeps THEIR subject matter and fixes only what you
-  flagged. At most 30 words. Use an empty string when all three checks hold.
+  flagged. It must itself be a correct, natural use of the studied word in a
+  listed sense. If they reached for a different word that looks like it, change
+  the situation until the studied word fits. At most 30 words. Use an empty
+  string when all three checks hold.
 
 grade — how soon the word should come back.
   miss: not used in a listed sense, or not used at all
@@ -142,9 +151,6 @@ export class ComposeService {
       );
     }
 
-    const baseUrl = this.config.get<string>('GEMINI_BASE_URL')?.trim() || DEFAULT_BASE_URL;
-    const model = this.config.get<string>('GEMINI_MODEL')?.trim() || DEFAULT_MODEL;
-
     const body = JSON.stringify({
       systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
       contents: [{ role: 'user', parts: [{ text: ComposeService.entry(input) }] }],
@@ -156,29 +162,13 @@ export class ComposeService {
         responseMimeType: 'application/json',
         responseSchema: RESPONSE_SCHEMA,
         /* Judging three short checks needs no reasoning pass, and leaving
-           it on tripled both the latency and the token bill in testing. */
-        thinkingConfig: { thinkingBudget: 0 },
+           it on tripled both the latency and the token bill in testing. The
+           lite models refuse a thinkingBudget of 0, so it is set by level. */
+        thinkingConfig: { thinkingLevel: 'minimal' },
       },
     });
 
-    /* "high demand" 503s are common on the newer models and clear within a
-       second, so one retry buys real reliability for one extra second. */
-    let response = await this.send(baseUrl, model, key, body);
-    if (response && (response.status === 503 || response.status === 429)) {
-      await new Promise((resolve) => setTimeout(resolve, 900));
-      response = await this.send(baseUrl, model, key, body);
-    }
-    if (!response) {
-      throw new ServiceUnavailableException('Could not reach the sentence checker.');
-    }
-
-    if (!response.ok) {
-      /* the provider's own message is the useful part; log it, do not leak it */
-      const detail = await response.text().catch(() => '');
-      this.log.warn(`Sentence checker returned ${response.status}: ${detail.slice(0, 300)}`);
-      throw new ServiceUnavailableException(ComposeService.explain(response.status));
-    }
-
+    const response = await this.generate(key, body);
     const payload = (await response.json().catch(() => null)) as GenerateResponse | null;
     const candidate = payload?.candidates?.[0];
 
@@ -209,13 +199,9 @@ export class ComposeService {
     const key = this.key;
     if (!key) throw new ServiceUnavailableException('Questions are not set up on this server.');
 
-    const baseUrl = this.config.get<string>('GEMINI_BASE_URL')?.trim() || DEFAULT_BASE_URL;
-    const model = this.config.get<string>('GEMINI_MODEL')?.trim() || DEFAULT_MODEL;
     const senses = input.senses.map((s, i) => `Sense ${i + 1}: ${s}`).join('\n');
 
-    const response = await this.send(
-      baseUrl,
-      model,
+    const response = await this.generate(
       key,
       JSON.stringify({
         systemInstruction: { parts: [{ text: ASK_PROMPT }] },
@@ -230,19 +216,45 @@ export class ComposeService {
         generationConfig: {
           temperature: 0.4,
           maxOutputTokens: 400,
-          thinkingConfig: { thinkingBudget: 0 },
+          thinkingConfig: { thinkingLevel: 'minimal' },
         },
       }),
     );
-    if (!response) throw new ServiceUnavailableException('Could not reach the model. Try again.');
-    if (!response.ok) {
-      this.log.warn(`Ask returned ${response.status}`);
-      throw new ServiceUnavailableException('The model is busy. Try again in a moment.');
-    }
     const payload = (await response.json().catch(() => null)) as GenerateResponse | null;
-    const answer = payload?.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('').trim();
+    const candidate = payload?.candidates?.[0];
+    let answer = candidate?.content?.parts?.map((p) => p.text ?? '').join('').trim() ?? '';
+    /* cut off by the limit: keep the sentences that were finished */
+    if (candidate?.finishReason === 'MAX_TOKENS') {
+      answer = answer.slice(0, Math.max(...['.', '!', '?'].map((c) => answer.lastIndexOf(c))) + 1);
+    }
     if (!answer) throw new ServiceUnavailableException('No answer came back. Try again.');
     return { answer };
+  }
+
+  /**
+   * Asks each model in turn. Busy, out of quota, too slow and "no such model"
+   * are all reasons to try the next. Bad credentials are not: they would fail
+   * the same way everywhere.
+   */
+  private async generate(key: string, body: string): Promise<Response> {
+    const baseUrl = this.config.get<string>('GEMINI_BASE_URL')?.trim() || DEFAULT_BASE_URL;
+    const chosen = this.config.get<string>('GEMINI_MODEL')?.trim();
+    const models = [...new Set(chosen ? [chosen, ...MODELS] : MODELS)];
+
+    let status: number | null = null;
+    for (const model of models) {
+      const response = await this.send(baseUrl, model, key, body);
+      if (response?.ok) return response;
+      if (!response) continue;
+      status = response.status;
+      /* the provider's own message is the useful part; log it, do not leak it */
+      const detail = await response.text().catch(() => '');
+      this.log.warn(`${model} returned ${status}: ${detail.slice(0, 300)}`);
+      if (status === 401 || status === 403) break;
+    }
+    throw new ServiceUnavailableException(
+      status === null ? 'The AI could not be reached. Try again.' : ComposeService.explain(status),
+    );
   }
 
   private async send(
@@ -259,21 +271,21 @@ export class ComposeService {
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
     } catch (cause) {
-      this.log.warn(`Sentence checker unreachable: ${(cause as Error).message}`);
+      this.log.warn(`${model} unreachable: ${(cause as Error).message}`);
       return null;
     }
   }
 
   /** What an operator can act on, without leaking the provider's reply. */
   private static explain(status: number): string {
-    if (status === 400) return 'The sentence checker rejected the request as malformed.';
+    if (status === 400) return 'The AI rejected the request as malformed.';
     if (status === 401 || status === 403) {
-      return 'The sentence checker rejected the server credentials.';
+      return 'The AI rejected the server credentials.';
     }
-    if (status === 404) return 'The configured sentence-checker model does not exist.';
-    if (status === 429) return 'The sentence checker is out of quota. Try again shortly.';
-    if (status === 503) return 'The sentence checker is busy. Try again in a moment.';
-    return 'The sentence checker is unavailable right now.';
+    if (status === 404) return 'The configured AI model does not exist.';
+    if (status === 429) return 'The AI has reached its limit for now. Try again later.';
+    if (status === 503) return 'The AI is busy. Try again in a moment.';
+    return 'The AI is unavailable right now.';
   }
 
   /** The entry the learner studied, plus what they wrote against it. */
